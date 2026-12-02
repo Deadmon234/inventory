@@ -1,0 +1,290 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email              String              @unique @db.VarChar(255)
+  passwordHash       String              @map("password_hash")
+  roleId             String              @map("role_id") @db.Uuid
+  active             Boolean             @default(true)
+  tokenVersion       Int                 @default(0) @map("token_version")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  assignments        Assignment[]        @relation("AssignmentUser")
+  auditLogs          AuditLog[]
+  incidents          Incident[]          @relation("IncidentReporter")
+  technicians        Incident[]          @relation("IncidentTechnician")
+  maintenance        MaintenanceRecord[] @relation("MaintenanceTechnician")
+  notifications      Notification[]
+  passwordResetToken PasswordResetToken?
+  emailOutbox        EmailOutbox[]
+  role               Role                @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("users")
+}
+
+model Department {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String       @unique @db.VarChar(50)
+  name          String       @db.VarChar(150)
+  description   String?
+  responsibleId String?      @map("responsible_id") @db.Uuid
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  assignments   Assignment[]
+  responsible   Employee?    @relation("DepartmentResponsible", fields: [responsibleId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_department_responsible")
+  employees     Employee[]   @relation("EmployeeDepartment")
+  equipments    Equipment[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  matricule        String       @unique @db.VarChar(50)
+  firstname        String       @db.VarChar(100)
+  lastname         String       @db.VarChar(100)
+  email            String?      @db.VarChar(255)
+  phone            String?      @db.VarChar(50)
+  departmentId     String?      @map("department_id") @db.Uuid
+  position         String?      @db.VarChar(150)
+  status           String       @default("ACTIVE") @db.VarChar(50)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  assignments      Assignment[]
+  responsibilities Department[] @relation("DepartmentResponsible")
+  department       Department?  @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("employees")
+}
+
+model Category {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String      @unique @db.VarChar(50)
+  name        String      @db.VarChar(150)
+  description String?
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  equipments  Equipment[]
+
+  @@map("categories")
+}
+
+model Location {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @unique @db.VarChar(50)
+  name        String       @db.VarChar(150)
+  description String?
+  parentId    String?      @map("parent_id") @db.Uuid
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  assignments Assignment[]
+  equipments  Equipment[]
+  parent      Location?    @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children    Location[]   @relation("LocationHierarchy")
+
+  @@map("locations")
+}
+
+model Equipment {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                 String              @unique @db.VarChar(50)
+  name                 String              @db.VarChar(255)
+  categoryId           String              @map("category_id") @db.Uuid
+  brand                String?             @db.VarChar(150)
+  model                String?             @db.VarChar(150)
+  serialNumber         String?             @map("serial_number") @db.VarChar(150)
+  description          String?
+  acquisitionDate      DateTime?           @map("acquisition_date") @db.Date
+  supplier             String?             @db.VarChar(255)
+  acquisitionPrice     Decimal?            @map("acquisition_price") @db.Decimal(15, 2)
+  warrantyMonths       Int?                @map("warranty_months")
+  operatingStatus      String              @default("FUNCTIONAL") @map("operating_status") @db.VarChar(30)
+  administrativeStatus String              @default("ACTIVE") @map("administrative_status") @db.VarChar(30)
+  departmentId         String?             @map("department_id") @db.Uuid
+  locationId           String?             @map("location_id") @db.Uuid
+  lastVerifiedAt       DateTime?           @map("last_verified_at") @db.Timestamptz(6)
+  comment              String?
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  assignments          Assignment[]
+  category             Category            @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  department           Department?         @relation(fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  location             Location?           @relation(fields: [locationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  incidents            Incident[]
+  maintenanceRecords   MaintenanceRecord[]
+
+  @@index([categoryId], map: "idx_equipments_category")
+  @@index([locationId], map: "idx_equipments_location")
+  @@index([operatingStatus], map: "idx_equipments_operating_status")
+  @@map("equipments")
+}
+
+model Assignment {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  equipmentId     String      @map("equipment_id") @db.Uuid
+  beneficiaryType String      @map("beneficiary_type") @db.VarChar(20)
+  employeeId      String?     @map("employee_id") @db.Uuid
+  departmentId    String?     @map("department_id") @db.Uuid
+  locationId      String?     @map("location_id") @db.Uuid
+  assignedAt      DateTime    @map("assigned_at") @db.Timestamptz(6)
+  returnedAt      DateTime?   @map("returned_at") @db.Timestamptz(6)
+  assignedById    String      @map("assigned_by") @db.Uuid
+  status          String      @default("ACTIVE") @db.VarChar(20)
+  comment         String?
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  assignedBy      User        @relation("AssignmentUser", fields: [assignedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee        Employee?   @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  equipment       Equipment   @relation(fields: [equipmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  location        Location?   @relation(fields: [locationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([equipmentId], map: "idx_assignments_equipment")
+  @@index([status], map: "idx_assignments_status")
+  @@map("assignments")
+}
+
+model Incident {
+  id           String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference    String              @unique @db.VarChar(50)
+  equipmentId  String              @map("equipment_id") @db.Uuid
+  reportedById String              @map("reported_by") @db.Uuid
+  technicianId String?             @map("technician_id") @db.Uuid
+  reportedAt   DateTime            @default(now()) @map("reported_at") @db.Timestamptz(6)
+  problemType  String              @map("problem_type") @db.VarChar(150)
+  description  String
+  priority     String              @default("MEDIUM") @db.VarChar(20)
+  status       String              @default("NEW") @db.VarChar(30)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment    Equipment           @relation(fields: [equipmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reportedBy   User                @relation("IncidentReporter", fields: [reportedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  technician   User?               @relation("IncidentTechnician", fields: [technicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  maintenance  MaintenanceRecord[]
+
+  @@index([equipmentId], map: "idx_incidents_equipment")
+  @@index([status], map: "idx_incidents_status")
+  @@map("incidents")
+}
+
+model MaintenanceRecord {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference               String    @unique @db.VarChar(50)
+  equipmentId             String    @map("equipment_id") @db.Uuid
+  incidentId              String?   @map("incident_id") @db.Uuid
+  technicianId            String    @map("technician_id") @db.Uuid
+  plannedAt               DateTime? @map("planned_at") @db.Timestamptz(6)
+  startedAt               DateTime? @map("started_at") @db.Timestamptz(6)
+  endedAt                 DateTime? @map("ended_at") @db.Timestamptz(6)
+  cancelledAt             DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  previousOperatingStatus String?   @map("previous_operating_status") @db.VarChar(30)
+  interventionType        String    @map("intervention_type") @db.VarChar(150)
+  diagnosis               String?
+  actions                 String?
+  replacedParts           String?   @map("replaced_parts")
+  repairCost              Decimal?  @map("repair_cost") @db.Decimal(15, 2)
+  result                  String?   @db.VarChar(30)
+  status                  String    @default("PLANNED") @db.VarChar(20)
+  comment                 String?
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  equipment               Equipment @relation(fields: [equipmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  incident                Incident? @relation(fields: [incidentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  technician              User      @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status, plannedAt], map: "idx_maintenance_status_planned_at")
+  @@index([technicianId, status], map: "idx_maintenance_technician_status")
+  @@index([equipmentId], map: "idx_maintenance_equipment")
+  @@index([incidentId], map: "idx_maintenance_incident")
+  @@map("maintenance_records")
+}
+
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  action    String   @db.VarChar(100)
+  entity    String   @db.VarChar(100)
+  entityId  String?  @map("entity_id") @db.Uuid
+  changes   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([entity, entityId], map: "idx_audit_logs_entity")
+  @@map("audit_logs")
+}
+
+model AppSetting {
+  id                   Int      @id @default(1)
+  organizationName     String   @default("PEEX Exchange") @map("organization_name") @db.VarChar(150)
+  supportEmail         String   @default("support@peex.example") @map("support_email") @db.VarChar(255)
+  currency             String   @default("XOF") @db.VarChar(3)
+  timeZone             String   @default("Africa/Abidjan") @map("time_zone") @db.VarChar(64)
+  notificationsEnabled Boolean  @default(true) @map("notifications_enabled")
+  maintenanceAlerts    Boolean  @default(true) @map("maintenance_alerts")
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_settings")
+}
+
+model Notification {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  deduplicationKey String    @unique @map("deduplication_key") @db.VarChar(255)
+  title            String    @db.VarChar(150)
+  message          String
+  entityType       String    @map("entity_type") @db.VarChar(30)
+  entityId         String    @map("entity_id") @db.Uuid
+  readAt           DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, readAt, createdAt], map: "idx_notifications_user_read_created")
+  @@map("notifications")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("password_reset_tokens")
+}
+
+model EmailOutbox {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  recipient        String    @db.VarChar(255)
+  purpose          String    @db.VarChar(30)
+  deduplicationKey String    @unique @map("deduplication_key") @db.VarChar(255)
+  subject          String    @db.VarChar(255)
+  text             String
+  status           String    @default("PENDING") @db.VarChar(20)
+  attempts         Int       @default(0)
+  nextAttemptAt    DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz(6)
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz(6)
+  lastError        String?   @map("last_error") @db.VarChar(100)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([status, nextAttemptAt], map: "idx_email_outbox_status_next_attempt")
+  @@index([status, lockedAt], map: "idx_email_outbox_status_locked")
+  @@map("email_outbox")
+}

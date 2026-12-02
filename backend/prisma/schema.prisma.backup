@@ -1,0 +1,277 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description  String?
+  users       User[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model User {
+  id            String             @id @default(uuid())
+  email         String             @unique
+  passwordHash  String             @map("password_hash")
+  roleId        String             @map("role_id")
+  role          Role               @relation(fields: [roleId], references: [id])
+  active        Boolean            @default(true)
+  assignments   Assignment[]       @relation("AssignmentUser")
+  incidents     Incident[]         @relation("IncidentReporter")
+  technicians   Incident[]         @relation("IncidentTechnician")
+  maintenance   MaintenanceRecord[] @relation("MaintenanceTechnician")
+  auditLogs     AuditLog[]
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Department {
+  id            String       @id @default(uuid())
+  code          String       @unique
+  name          String
+  description   String?
+  responsibleId String?      @map("responsible_id")
+  responsible   Employee?    @relation("DepartmentResponsible", fields: [responsibleId], references: [id])
+  employees     Employee[]   @relation("EmployeeDepartment")
+  equipments    Equipment[]
+  assignments   Assignment[]
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  @@map("departments")
+}
+
+model Employee {
+  id            String       @id @default(uuid())
+  matricule     String       @unique
+  firstname     String
+  lastname      String
+  email         String?
+  phone         String?
+  departmentId  String?      @map("department_id")
+  department    Department?  @relation("EmployeeDepartment", fields: [departmentId], references: [id])
+  responsibilities Department[] @relation("DepartmentResponsible")
+  position      String?
+  status        EmployeeStatus @default(ACTIVE)
+  assignments   Assignment[]
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@map("employees")
+}
+
+model Category {
+  id          String      @id @default(uuid())
+  code        String      @unique
+  name        String
+  description String?
+  active      Boolean     @default(true)
+  equipments  Equipment[]
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  @@map("categories")
+}
+
+model Location {
+  id          String       @id @default(uuid())
+  code        String       @unique
+  name        String
+  description String?
+  parentId    String?      @map("parent_id")
+  parent      Location?    @relation("LocationHierarchy", fields: [parentId], references: [id])
+  children    Location[]   @relation("LocationHierarchy")
+  equipments  Equipment[]
+  assignments Assignment[]
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  @@map("locations")
+}
+
+model Equipment {
+  id                   String                  @id @default(uuid())
+  code                 String                  @unique
+  name                 String
+  categoryId           String                  @map("category_id")
+  category             Category                @relation(fields: [categoryId], references: [id])
+  brand                String?
+  model                String?
+  serialNumber         String?                 @map("serial_number")
+  description          String?
+  acquisitionDate      DateTime?               @map("acquisition_date")
+  supplier             String?
+  acquisitionPrice     Decimal?                @map("acquisition_price") @db.Decimal(15, 2)
+  warrantyMonths       Int?                    @map("warranty_months")
+  operatingStatus      EquipmentOperatingStatus @default(FUNCTIONAL) @map("operating_status")
+  administrativeStatus EquipmentAdministrativeStatus @default(ACTIVE) @map("administrative_status")
+  departmentId         String?                 @map("department_id")
+  department           Department?             @relation(fields: [departmentId], references: [id])
+  locationId           String?                 @map("location_id")
+  location             Location?               @relation(fields: [locationId], references: [id])
+  lastVerifiedAt       DateTime?               @map("last_verified_at")
+  comment              String?
+  assignments          Assignment[]
+  incidents            Incident[]
+  maintenanceRecords   MaintenanceRecord[]
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+
+  @@index([categoryId])
+  @@index([locationId])
+  @@index([operatingStatus])
+  @@map("equipments")
+}
+
+model Assignment {
+  id              String                   @id @default(uuid())
+  equipmentId     String                   @map("equipment_id")
+  equipment       Equipment                @relation(fields: [equipmentId], references: [id])
+  beneficiaryType AssignmentBeneficiaryType @map("beneficiary_type")
+  employeeId      String?                  @map("employee_id")
+  employee        Employee?                @relation(fields: [employeeId], references: [id])
+  departmentId    String?                  @map("department_id")
+  department      Department?              @relation(fields: [departmentId], references: [id])
+  locationId      String?                  @map("location_id")
+  location        Location?                @relation(fields: [locationId], references: [id])
+  assignedAt      DateTime                 @map("assigned_at")
+  returnedAt      DateTime?                @map("returned_at")
+  assignedById    String                   @map("assigned_by")
+  assignedBy      User                     @relation("AssignmentUser", fields: [assignedById], references: [id])
+  status          AssignmentStatus         @default(ACTIVE)
+  comment         String?
+  createdAt       DateTime                 @default(now()) @map("created_at")
+
+  @@index([equipmentId])
+  @@index([status])
+  @@map("assignments")
+}
+
+model Incident {
+  id           String         @id @default(uuid())
+  reference    String         @unique
+  equipmentId  String         @map("equipment_id")
+  equipment    Equipment      @relation(fields: [equipmentId], references: [id])
+  reportedById String         @map("reported_by")
+  reportedBy   User           @relation("IncidentReporter", fields: [reportedById], references: [id])
+  technicianId String?        @map("technician_id")
+  technician   User?          @relation("IncidentTechnician", fields: [technicianId], references: [id])
+  reportedAt   DateTime       @default(now()) @map("reported_at")
+  problemType  String         @map("problem_type")
+  description  String
+  priority     IncidentPriority @default(MEDIUM)
+  status       IncidentStatus @default(NEW)
+  maintenance  MaintenanceRecord[]
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  @@index([equipmentId])
+  @@index([status])
+  @@map("incidents")
+}
+
+model MaintenanceRecord {
+  id               String          @id @default(uuid())
+  equipmentId      String          @map("equipment_id")
+  equipment        Equipment       @relation(fields: [equipmentId], references: [id])
+  incidentId       String?         @map("incident_id")
+  incident         Incident?       @relation(fields: [incidentId], references: [id])
+  technicianId     String          @map("technician_id")
+  technician       User            @relation("MaintenanceTechnician", fields: [technicianId], references: [id])
+  startedAt        DateTime        @map("started_at")
+  endedAt          DateTime?       @map("ended_at")
+  interventionType String          @map("intervention_type")
+  diagnosis        String?
+  actions          String?
+  replacedParts    String?         @map("replaced_parts")
+  repairCost       Decimal?        @map("repair_cost") @db.Decimal(15, 2)
+  result           MaintenanceResult?
+  comment          String?
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  @@index([equipmentId])
+  @@index([incidentId])
+  @@map("maintenance_records")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  changes   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EquipmentOperatingStatus {
+  FUNCTIONAL
+  DEFECTIVE
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum EquipmentAdministrativeStatus {
+  ACTIVE
+  RESERVED
+  ARCHIVED
+}
+
+enum AssignmentBeneficiaryType {
+  EMPLOYEE
+  DEPARTMENT
+  LOCATION
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  RETURNED
+  CANCELLED
+}
+
+enum IncidentPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  NEW
+  DIAGNOSIS
+  WAITING
+  IN_REPAIR
+  RESOLVED
+  CLOSED
+}
+
+enum MaintenanceResult {
+  RESTORED
+  NOT_RESTORABLE
+  REPLACEMENT_REQUIRED
+}

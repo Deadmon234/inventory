@@ -1,0 +1,407 @@
+{
+  "info": {
+    "_postman_id": "94f00cbf-69a6-42b0-a3c8-2b9af7c031f1",
+    "name": "PEEX Inventory API",
+    "description": "Requêtes de santé, d'authentification, de tableau de bord, de notifications et de rapports pour l'API PEEX Inventory. Renseigner adminEmail et adminPassword dans les variables de la collection avant d'utiliser Connexion. Le mot de passe n'est pas inclus dans ce fichier.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 - Vérifier que l'API répond",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/",
+        "description": "Vérifie que le backend répond sur son URL locale."
+      },
+      "auth": {
+        "type": "noauth"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('L’API répond avec HTTP 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Authentification",
+      "item": [
+        {
+          "name": "Connexion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "POST /api/auth/login. En cas de succès, enregistre automatiquement accessToken dans les variables de la collection."
+          },
+          "auth": {
+            "type": "noauth"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connexion réussie et jeton enregistré', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(responseBody.tokenType).to.eql('Bearer');",
+                  "    pm.expect(responseBody.user).to.have.property('email');",
+                  "    pm.expect(responseBody.user).to.have.property('role');",
+                  "    pm.collectionVariables.set('accessToken', responseBody.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Utilisateur courant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me",
+            "description": "GET /api/auth/me. Utilise automatiquement le jeton enregistré après Connexion."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le profil authentifié est retourné', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const responseBody = pm.response.json();",
+                  "    pm.expect(responseBody).to.have.property('id');",
+                  "    pm.expect(responseBody).to.have.property('email');",
+                  "    pm.expect(responseBody).to.have.property('role');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déconnexion",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "description": "POST /api/auth/logout. Révoque le jeton côté serveur et le retire des variables de la collection."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Déconnexion réussie', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});",
+                  "if (pm.response.code === 204) {",
+                  "    pm.collectionVariables.unset('accessToken');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tableau de bord",
+      "item": [
+        {
+          "name": "Résumé du tableau de bord",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/dashboard/summary",
+            "description": "GET /api/dashboard/summary. Réservé à ADMIN, RESPONSABLE et SUPERVISEUR."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le résumé du tableau de bord est retourné', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    ['equipmentCount', 'availableCount', 'assignedCount', 'maintenanceCount', 'defectiveCount', 'openIncidentCount', 'overdueMaintenanceCount', 'unreadNotificationCount'].forEach(function (key) {",
+                  "        pm.expect(body[key]).to.be.a('number');",
+                  "    });",
+                  "    pm.expect(body.recentEquipments).to.be.an('array');",
+                  "    pm.expect(body.recentActivities).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Lister les notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications",
+            "description": "GET /api/notifications. Liste les 30 notifications les plus récentes de l'utilisateur courant."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Mes notifications et le compteur non lu sont retournés', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.unreadCount).to.be.a('number');",
+                  "    const unreadNotification = body.items.find(function (item) { return item.readAt === null; });",
+                  "    if (unreadNotification) pm.collectionVariables.set('notificationId', unreadNotification.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marquer une notification comme lue",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications/{{notificationId}}/read",
+            "description": "PATCH /api/notifications/{id}/read. Renseigner notificationId avec une notification appartenant au compte connecté."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('La notification est marquée comme lue', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get('notificationId'));",
+                  "    pm.expect(body.readAt).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marquer toutes les notifications comme lues",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications/read-all",
+            "description": "PATCH /api/notifications/read-all."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Toutes les notifications sont marquées comme lues', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.updatedCount).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rapports",
+      "item": [
+        {
+          "name": "Filtres disponibles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/filters",
+            "description": "GET /api/reports/filters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Les filtres de rapports sont retournés', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.categories).to.be.an('array');",
+                  "    pm.expect(body.departments).to.be.an('array');",
+                  "    pm.expect(body.locations).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rapport filtré",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{reportFrom}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{reportTo}}",
+                  "disabled": true
+                },
+                {
+                  "key": "departmentId",
+                  "value": "{{departmentId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "locationId",
+                  "value": "{{locationId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "GET /api/reports. Les paramètres from, to, departmentId, locationId et categoryId sont facultatifs. Activez uniquement les filtres renseignés pour éviter d'envoyer des valeurs vides."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le rapport contient les indicateurs métier', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.filters).to.be.an('object');",
+                  "    pm.expect(body.equipment.byOperatingStatus).to.be.an('array');",
+                  "    pm.expect(body.incidents.byStatus).to.be.an('array');",
+                  "    pm.expect(body.maintenance.byStatus).to.be.an('array');",
+                  "    pm.expect(body.assignments.byStatus).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "notificationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reportFrom",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reportTo",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "departmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "locationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

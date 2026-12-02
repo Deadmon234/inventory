@@ -1,0 +1,66 @@
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEmail,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { APP_ROLES } from '../auth/auth.types.js';
+
+export class ListUsersDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize = 20;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
+  @IsIn(APP_ROLES)
+  role?: (typeof APP_ROLES)[number];
+}
+
+export class CreateUserDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsEmail()
+  @MaxLength(255)
+  email!: string;
+
+  @IsString()
+  @MinLength(12)
+  @MaxLength(128)
+  password!: string;
+
+  @IsIn(APP_ROLES)
+  role!: (typeof APP_ROLES)[number];
+}
+
+export class UpdateUserDto {
+  @IsOptional()
+  @IsIn(APP_ROLES)
+  role?: (typeof APP_ROLES)[number];
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
