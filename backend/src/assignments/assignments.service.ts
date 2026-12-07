@@ -44,6 +44,7 @@ const ASSIGNMENT_SELECT = {
 export class AssignmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Recherche les affectations selon les filtres et renvoie une page de résultats.
   async list(query: ListAssignmentsDto) {
     const where: Prisma.AssignmentWhereInput = { deletedAt: null };
     if (query.status) where.status = query.status;
@@ -75,6 +76,7 @@ export class AssignmentsService {
     return { items, page: query.page, pageSize: query.pageSize, total };
   }
 
+  // Rassemble les équipements disponibles et les bénéficiaires actifs du formulaire.
   async getFilters() {
     const [equipments, employees, departments, locations] = await Promise.all([
       this.prisma.equipment.findMany({
@@ -105,6 +107,7 @@ export class AssignmentsService {
     return { equipments, employees, departments, locations };
   }
 
+  // Calcule les totaux d’affectations, actives et restituées.
   async getSummary() {
     const [total, active, returned] = await Promise.all([
       this.prisma.assignment.count({ where: { deletedAt: null } }),
@@ -118,6 +121,7 @@ export class AssignmentsService {
     return { totalCount: total, activeCount: active, returnedCount: returned };
   }
 
+  // Vérifie le bénéficiaire et l’équipement avant d’enregistrer l’affectation.
   async create(dto: CreateAssignmentDto, assignedById: string) {
     const equipment = await this.prisma.equipment.findFirst({
       where: { id: dto.equipmentId, deletedAt: null },
@@ -187,6 +191,7 @@ export class AssignmentsService {
     }
   }
 
+  // Restitue une affectation active après validation de la date.
   async returnAssignment(id: string, dto: ReturnAssignmentDto) {
     const current = await this.prisma.assignment.findFirst({
       where: { id, deletedAt: null },
@@ -214,6 +219,7 @@ export class AssignmentsService {
     });
   }
 
+  // Valide les références requises selon le type de bénéficiaire choisi.
   private async validateBeneficiary(dto: CreateAssignmentDto) {
     if (dto.beneficiaryType === 'EMPLOYEE') {
       if (!dto.employeeId)

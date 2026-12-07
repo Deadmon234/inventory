@@ -83,6 +83,7 @@ export class IncidentsService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  // Recherche les incidents paginés selon leur statut, priorité et équipement.
   async list(query: ListIncidentsDto) {
     const where: Prisma.IncidentWhereInput = { deletedAt: null };
     if (query.status) where.status = query.status;
@@ -117,6 +118,7 @@ export class IncidentsService {
     return { items, page: query.page, pageSize: query.pageSize, total };
   }
 
+  // Renvoie les références actives disponibles pour filtrer les incidents.
   async getFilters() {
     const [equipments, technicians] = await Promise.all([
       this.prisma.equipment.findMany({
@@ -140,6 +142,7 @@ export class IncidentsService {
     return { equipments, technicians };
   }
 
+  // Calcule les indicateurs d’incidents par statut et priorité.
   async getSummary() {
     const openStatuses = { notIn: ['RESOLVED', 'CLOSED'] };
     const [openCount, urgentOpenCount, diagnosisCount, waitingPartsCount] =
@@ -164,6 +167,7 @@ export class IncidentsService {
     return { openCount, urgentOpenCount, diagnosisCount, waitingPartsCount };
   }
 
+  // Crée un incident pour un équipement valide et journalise son ouverture.
   async create(dto: CreateIncidentDto, reporter: AuthenticatedUser) {
     const equipment = await this.prisma.equipment.findFirst({
       where: { id: dto.equipmentId, deletedAt: null },
@@ -237,6 +241,7 @@ export class IncidentsService {
     }
   }
 
+  // Charge le détail, les relations et l’historique d’audit de l’incident.
   async getById(id: string) {
     const incident = await this.prisma.incident.findFirst({
       where: { id, deletedAt: null },
@@ -260,6 +265,7 @@ export class IncidentsService {
     return { ...incident, history };
   }
 
+  // Vérifie la transition et les droits, puis journalise et synchronise l’équipement.
   async updateStatus(
     id: string,
     dto: UpdateIncidentStatusDto,
@@ -350,6 +356,7 @@ export class IncidentsService {
     });
   }
 
+  // Attribue un technicien actif et journalise ce changement.
   async assignTechnician(
     id: string,
     dto: AssignIncidentTechnicianDto,

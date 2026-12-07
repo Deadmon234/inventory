@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
+  // Expose la route de démonstration par défaut de NestJS.
   @Get()
   getHello(): string {
     return this.appService.getHello();

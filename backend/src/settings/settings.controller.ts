@@ -17,11 +17,13 @@ import { SettingsService } from './settings.service.js';
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
+  // Renvoie les paramètres globaux de la plateforme.
   @Get()
   get() {
     return this.settingsService.get();
   }
 
+  // Met à jour les paramètres globaux validés par le DTO.
   @Patch()
   update(@Body() body: UpdateSettingsDto) {
     return this.settingsService.update(body);

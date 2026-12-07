@@ -11,9 +11,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+// Normalise les champs texte avant leur validation.
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
+// Valide une catégorie de référence à créer.
 export class CreateCategoryDto {
   @Transform(trim)
   @IsString()
@@ -33,6 +35,7 @@ export class CreateCategoryDto {
   description?: string;
 }
 
+// Valide un département de référence à créer.
 export class CreateDepartmentDto {
   @Transform(trim)
   @IsString()
@@ -52,6 +55,7 @@ export class CreateDepartmentDto {
   description?: string;
 }
 
+// Valide un emplacement et son rattachement hiérarchique éventuel.
 export class CreateLocationDto {
   @Transform(trim)
   @IsString()
@@ -75,6 +79,7 @@ export class CreateLocationDto {
   parentId?: string;
 }
 
+// Valide les données d’un employé ou d’un stagiaire à créer.
 export class CreateEmployeeDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsIn(['EMPLOYEE', 'STAGIAIRE'])
@@ -122,6 +127,7 @@ export class CreateEmployeeDto {
   position?: string;
 }
 
+// Définit les champs modifiables communs aux catégories et départements.
 export class UpdateCategoryDto {
   @IsOptional()
   @Transform(trim)
@@ -144,14 +150,17 @@ export class UpdateCategoryDto {
   description?: string | null;
 }
 
+// Réutilise les champs communs de modification pour un département.
 export class UpdateDepartmentDto extends UpdateCategoryDto {}
 
+// Ajoute le changement de parent aux champs modifiables d’un emplacement.
 export class UpdateLocationDto extends UpdateCategoryDto {
   @IsOptional()
   @IsUUID()
   parentId?: string | null;
 }
 
+// Valide les champs modifiables d’un profil employé ou stagiaire.
 export class UpdateEmployeeDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsIn(['EMPLOYEE', 'STAGIAIRE'])
@@ -203,6 +212,7 @@ export class UpdateEmployeeDto {
   position?: string | null;
 }
 
+// Valide le nouvel état actif d’une référence.
 export class SetReferenceActiveDto {
   @IsBoolean()
   active!: boolean;

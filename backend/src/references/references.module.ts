@@ -4,6 +4,7 @@ import { EmailModule } from '../email/email.module.js';
 import { ReferencesController } from './references.controller.js';
 import { ReferencesService } from './references.service.js';
 
+// Enregistre la gestion administrative des références organisationnelles.
 @Module({
   imports: [AuthModule, EmailModule],
   controllers: [ReferencesController],

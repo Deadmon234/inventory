@@ -37,6 +37,7 @@ export const EQUIPMENT_AVAILABILITY_FILTERS = [
   'OUT_OF_SERVICE',
 ] as const;
 
+// Regroupe les champs facultatifs partagés par la création et la modification.
 class EquipmentOptionalFieldsDto {
   @IsOptional()
   @IsString()
@@ -97,6 +98,7 @@ class EquipmentOptionalFieldsDto {
   comment?: string | null;
 }
 
+// Valide les champs obligatoires d’un nouvel équipement.
 export class CreateEquipmentDto extends EquipmentOptionalFieldsDto {
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -110,6 +112,7 @@ export class CreateEquipmentDto extends EquipmentOptionalFieldsDto {
   categoryId!: string;
 }
 
+// Valide les champs modifiables fournis lors d’une mise à jour partielle.
 export class UpdateEquipmentDto extends EquipmentOptionalFieldsDto {
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -134,6 +137,7 @@ export class UpdateEquipmentDto extends EquipmentOptionalFieldsDto {
   categoryId?: string;
 }
 
+// Valide une caractéristique libre de l’équipement.
 export class EquipmentCharacteristicDto {
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -152,6 +156,7 @@ export class EquipmentCharacteristicDto {
   value!: string;
 }
 
+// Valide la liste complète de caractéristiques à remplacer.
 export class UpdateEquipmentCharacteristicsDto {
   @IsArray()
   @ArrayMaxSize(30)
@@ -160,6 +165,7 @@ export class UpdateEquipmentCharacteristicsDto {
   characteristics!: EquipmentCharacteristicDto[];
 }
 
+// Valide les filtres de recherche et la pagination de l’inventaire.
 export class ListEquipmentsDto {
   @IsOptional()
   @Type(() => Number)

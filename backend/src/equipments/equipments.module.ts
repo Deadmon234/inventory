@@ -4,6 +4,7 @@ import { EquipmentsController } from './equipments.controller.js';
 import { EquipmentsService } from './equipments.service.js';
 import { EquipmentStatusService } from './equipment-status.service.js';
 
+// Enregistre l’inventaire et le service partagé de synchronisation des états.
 @Module({
   imports: [AuthModule],
   controllers: [EquipmentsController],

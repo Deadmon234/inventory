@@ -9,6 +9,7 @@ type OperatingStatus =
 
 @Injectable()
 export class EquipmentStatusService {
+  // Déduit l’état opérationnel depuis les incidents ouverts et maintenances en cours.
   async synchronize(
     transaction: Prisma.TransactionClient,
     equipmentId: string,

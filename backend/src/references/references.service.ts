@@ -28,6 +28,7 @@ export class ReferencesService {
     private readonly config: ConfigService,
   ) {}
 
+  // Charge les références et leurs relations sans exclure les entrées inactives.
   async list() {
     const [categories, departments, locations, employees] = await Promise.all([
       this.prisma.category.findMany({
@@ -52,6 +53,7 @@ export class ReferencesService {
     return { categories, departments, locations, employees };
   }
 
+  // Crée une catégorie avec code normalisé et unicité vérifiée.
   createCategory(dto: CreateCategoryDto) {
     return this.createWithUniqueCode(
       () =>
@@ -66,6 +68,7 @@ export class ReferencesService {
     );
   }
 
+  // Crée un département avec code normalisé et unicité vérifiée.
   createDepartment(dto: CreateDepartmentDto) {
     return this.createWithUniqueCode(
       () =>
@@ -80,6 +83,7 @@ export class ReferencesService {
     );
   }
 
+  // Vérifie le parent puis crée un emplacement hiérarchique.
   async createLocation(dto: CreateLocationDto) {
     if (dto.parentId) {
       const parent = await this.prisma.location.findFirst({
@@ -107,6 +111,7 @@ export class ReferencesService {
     );
   }
 
+  // Crée un profil employé ou stagiaire et prépare son message de bienvenue.
   async createEmployee(dto: CreateEmployeeDto) {
     if (dto.departmentId) {
       const department = await this.prisma.department.findFirst({
@@ -162,6 +167,7 @@ export class ReferencesService {
     );
   }
 
+  // Met à jour une catégorie sans modifier ses relations historiques.
   async updateCategory(id: string, dto: UpdateCategoryDto) {
     const current = await this.prisma.category.findFirst({
       where: { id, deletedAt: null },
@@ -189,6 +195,7 @@ export class ReferencesService {
     );
   }
 
+  // Met à jour un département sans modifier ses relations historiques.
   async updateDepartment(id: string, dto: UpdateDepartmentDto) {
     const current = await this.prisma.department.findFirst({
       where: { id, deletedAt: null },
@@ -216,6 +223,7 @@ export class ReferencesService {
     );
   }
 
+  // Met à jour les informations ou le parent d’un emplacement.
   async updateLocation(id: string, dto: UpdateLocationDto) {
     if (Object.values(dto).every((value) => value === undefined)) {
       throw new BadRequestException('Aucune modification à enregistrer.');
@@ -272,6 +280,7 @@ export class ReferencesService {
     );
   }
 
+  // Met à jour le profil, le type ou le département d’un employé/stagiaire.
   async updateEmployee(id: string, dto: UpdateEmployeeDto) {
     if (Object.values(dto).every((value) => value === undefined)) {
       throw new BadRequestException('Aucune modification à enregistrer.');
@@ -328,6 +337,7 @@ export class ReferencesService {
     );
   }
 
+  // Active ou désactive la catégorie sans la supprimer physiquement.
   setCategoryActive(id: string, active: boolean) {
     return this.setActive(
       () =>
@@ -340,6 +350,7 @@ export class ReferencesService {
     );
   }
 
+  // Active ou désactive le département sans le supprimer physiquement.
   setDepartmentActive(id: string, active: boolean) {
     return this.setActive(
       () =>
@@ -352,6 +363,7 @@ export class ReferencesService {
     );
   }
 
+  // Active ou désactive l’emplacement sans le supprimer physiquement.
   setLocationActive(id: string, active: boolean) {
     return this.setActive(
       () =>
@@ -364,6 +376,7 @@ export class ReferencesService {
     );
   }
 
+  // Active ou désactive le profil sans effacer son historique.
   setEmployeeActive(id: string, active: boolean) {
     return this.setActive(
       () =>

@@ -20,6 +20,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
+// Assemble la configuration globale, les modules métier et l’observabilité de l’API.
 @Module({
   imports: [
     ConfigModule.forRoot({

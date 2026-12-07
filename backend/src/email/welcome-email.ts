@@ -34,10 +34,12 @@ const roleLabels: Record<string, string> = {
   TECHNICIEN: 'Technicien',
 };
 
+// Convertit un rôle technique en libellé français à insérer dans les e-mails.
 export function getRoleDisplayLabel(role: string): string {
   return roleLabels[role] ?? role;
 }
 
+// Échappe les valeurs dynamiques avant leur insertion dans le HTML d’e-mail.
 function escapeHtml(value: string): string {
   return value.replace(
     /[&<>"']/g,
@@ -52,6 +54,7 @@ function escapeHtml(value: string): string {
   );
 }
 
+// Construit les versions texte et HTML d’un message au gabarit PEEX.
 export function createBrandedEmail({
   frontendUrl,
   title,
@@ -111,6 +114,7 @@ export function createBrandedEmail({
   return { text, html };
 }
 
+// Prépare le message d’accueil adapté à un compte ou à un profil employé.
 export function createWelcomeEmail(
   options: WelcomeEmailOptions,
 ): WelcomeEmailContent {

@@ -16,6 +16,7 @@ type AuthenticatedRequest = Request & { user?: AuthenticatedUser };
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
+  // Applique les rôles déclarés sur la route, avec accès global pour ADMIN.
   canActivate(context: ExecutionContext): boolean {
     const requiredRoles = this.reflector.getAllAndOverride<readonly string[]>(
       ROLES_KEY,

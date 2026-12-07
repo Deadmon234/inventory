@@ -12,6 +12,7 @@ import { DashboardService } from './dashboard.service.js';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
+  // Renvoie les indicateurs et activités du tableau de bord de l’utilisateur.
   @Get('summary')
   getSummary(@CurrentUser() user: AuthenticatedUser) {
     return this.dashboardService.getSummary(user.id);

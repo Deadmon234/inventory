@@ -76,6 +76,7 @@ export class MaintenanceService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  // Liste les interventions et limite les résultats au technicien connecté.
   async list(query: ListMaintenanceDto, actor: AuthenticatedUser) {
     const where: Prisma.MaintenanceRecordWhereInput = this.scopeWhere(actor);
     if (query.status) where.status = query.status;
@@ -112,6 +113,7 @@ export class MaintenanceService {
     return { items, page: query.page, pageSize: query.pageSize, total };
   }
 
+  // Renvoie les choix de formulaire visibles pour le rôle courant.
   async getFilters(actor: AuthenticatedUser) {
     const [equipments, incidents, technicians] = await Promise.all([
       this.prisma.equipment.findMany({
@@ -152,6 +154,7 @@ export class MaintenanceService {
     return { equipments, incidents, technicians };
   }
 
+  // Calcule les indicateurs d’intervention dans le périmètre de l’utilisateur.
   async getSummary(actor: AuthenticatedUser) {
     const scope = this.scopeWhere(actor);
     const now = new Date();
@@ -209,6 +212,7 @@ export class MaintenanceService {
     };
   }
 
+  // Planifie une intervention après validation de l’équipement, incident et technicien.
   async create(dto: CreateMaintenanceDto, actor: AuthenticatedUser) {
     const equipment = await this.prisma.equipment.findFirst({
       where: { id: dto.equipmentId, deletedAt: null },
@@ -304,6 +308,7 @@ export class MaintenanceService {
     });
   }
 
+  // Charge le détail et l’historique après contrôle des droits d’accès.
   async getById(id: string, actor: AuthenticatedUser) {
     const maintenance = await this.prisma.maintenanceRecord.findFirst({
       where: { id, deletedAt: null },
@@ -328,6 +333,7 @@ export class MaintenanceService {
     return { ...maintenance, history };
   }
 
+  // Modifie les champs et transitions, journalise l’opération et synchronise l’équipement.
   async update(
     id: string,
     dto: UpdateMaintenanceDto,
@@ -509,6 +515,7 @@ export class MaintenanceService {
     });
   }
 
+  // Réattribue une intervention non terminale à un technicien actif.
   async assignTechnician(
     id: string,
     dto: AssignMaintenanceTechnicianDto,
@@ -595,6 +602,7 @@ export class MaintenanceService {
     });
   }
 
+  // Traduit le rôle courant en filtre de visibilité Prisma.
   private scopeWhere(actor: AuthenticatedUser): Prisma.MaintenanceRecordWhereInput {
     return {
       deletedAt: null,
@@ -602,6 +610,7 @@ export class MaintenanceService {
     };
   }
 
+  // Refuse à un technicien l’accès aux interventions d’un autre technicien.
   private assertCanAccess(
     technicianId: string,
     actor: AuthenticatedUser,
@@ -613,6 +622,7 @@ export class MaintenanceService {
     }
   }
 
+  // Vérifie que le compte ciblé est un technicien actif.
   private async validateTechnician(technicianId: string): Promise<void> {
     const technician = await this.prisma.user.findFirst({
       where: {

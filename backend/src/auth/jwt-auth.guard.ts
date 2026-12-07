@@ -14,6 +14,7 @@ import type {
 
 type AuthenticatedRequest = Request & { user?: AuthenticatedUser };
 
+// Vérifie le format de l’identifiant du compte contenu dans le jeton.
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -24,6 +25,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly prisma: PrismaService,
   ) {}
 
+  // Vérifie le jeton puis recharge en base le compte et sa version de session.
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const authorization = request.headers.authorization;

@@ -16,16 +16,19 @@ import { NotificationsService } from './notifications.service.js';
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  // Liste uniquement les notifications du compte connecté.
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationsService.listForUser(user.id);
   }
 
+  // Marque comme lues toutes les notifications du compte connecté.
   @Patch('read-all')
   markAllRead(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationsService.markAllRead(user.id);
   }
 
+  // Marque comme lue une notification appartenant au compte connecté.
   @Patch(':id/read')
   markRead(
     @Param('id', new ParseUUIDPipe()) id: string,

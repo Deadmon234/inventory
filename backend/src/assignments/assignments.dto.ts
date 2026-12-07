@@ -18,8 +18,10 @@ export const ASSIGNMENT_BENEFICIARY_TYPES = [
   'LOCATION',
 ] as const;
 
+// Valeurs métier acceptées pour les états et les bénéficiaires d’une affectation.
 export const ASSIGNMENT_STATUSES = ['ACTIVE', 'RETURNED', 'CANCELLED'] as const;
 
+// Valide les critères de recherche et les limites de pagination des affectations.
 export class ListAssignmentsDto {
   @IsOptional()
   @Type(() => Number)
@@ -48,6 +50,7 @@ export class ListAssignmentsDto {
   q?: string;
 }
 
+// Valide une nouvelle affectation et le seul identifiant bénéficiaire attendu.
 export class CreateAssignmentDto {
   @IsUUID()
   equipmentId!: string;
@@ -77,6 +80,7 @@ export class CreateAssignmentDto {
   comment?: string;
 }
 
+// Valide les informations nécessaires à la restitution d’un équipement.
 export class ReturnAssignmentDto {
   @IsDateString()
   returnedAt!: string;

@@ -7,6 +7,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
 import { EmailModule } from '../email/email.module.js';
 
+// Enregistre la connexion, les guards JWT et la gestion des rôles.
 @Module({
   imports: [
     ConfigModule,

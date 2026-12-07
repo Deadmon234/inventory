@@ -56,6 +56,7 @@ function toDetails(...values: (string | null | undefined)[]): string {
 export class TrashService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Filtre les types selon les droits du rôle, puis regroupe les éléments récents en premier.
   async list(actor: AuthenticatedUser) {
     const types = TRASH_TYPES.filter((type) => this.canAccessType(type, actor));
     const items = (
@@ -78,6 +79,7 @@ export class TrashService {
       await this.assertUserCanBeTrashed(id, actor);
     }
 
+    // L’état supprimé et sa trace d’audit doivent toujours être enregistrés ensemble.
     const deletedAt = new Date();
     await this.prisma.$transaction(async (transaction) => {
       const count = await this.updateDeletedState(
@@ -111,6 +113,7 @@ export class TrashService {
     this.assertCanAccessType(type, actor);
     const record = await this.findRecord(type, id, actor, true);
 
+    // La restauration et son entrée d’audit forment une seule opération atomique.
     await this.prisma.$transaction(async (transaction) => {
       const count = await this.updateDeletedState(
         transaction,
@@ -153,6 +156,7 @@ export class TrashService {
 
     try {
       await this.prisma.$transaction(async (transaction) => {
+        // Les journaux d’audit restent conservés après la suppression du compte.
         if (type === 'USER') {
           await transaction.auditLog.updateMany({
             where: { userId: id },
@@ -218,6 +222,7 @@ export class TrashService {
     type: TrashType,
     actor: AuthenticatedUser,
   ): Promise<TrashItem[]> {
+    // Les données sont ramenées au format commun attendu par l’écran de corbeille.
     const deletedAt = { not: null };
     switch (type) {
       case 'EQUIPMENT': {
@@ -404,6 +409,7 @@ export class TrashService {
     actor: AuthenticatedUser,
     inTrash: boolean,
   ): Promise<TrashRecord> {
+    // Vérifie l’état attendu et limite les techniciens à leurs interventions.
     const deletedAt = inTrash ? { not: null } : null;
     switch (type) {
       case 'EQUIPMENT': {
@@ -506,6 +512,7 @@ export class TrashService {
     id: string,
     actor: AuthenticatedUser,
   ): Promise<void> {
+    // Empêche un utilisateur de se supprimer lui-même ou de retirer le dernier ADMIN actif.
     if (id === actor.id) {
       throw new ConflictException(
         'Vous ne pouvez pas placer votre propre compte dans la corbeille.',
@@ -538,6 +545,8 @@ export class TrashService {
     currentlyDeleted: boolean,
     deletedAt: Date | null,
   ): Promise<number> {
+    // Le filtre détecte les modifications concurrentes.
+    // Pour un compte, la mise en corbeille révoque aussi les jetons actifs.
     const where = { id, deletedAt: currentlyDeleted ? { not: null } : null };
     switch (type) {
       case 'EQUIPMENT':
@@ -611,6 +620,7 @@ export class TrashService {
     type: TrashType,
     id: string,
   ): Promise<number> {
+    // La purge ne cible que des enregistrements déjà placés dans la corbeille.
     const where = { id, deletedAt: { not: null } };
     switch (type) {
       case 'EQUIPMENT':

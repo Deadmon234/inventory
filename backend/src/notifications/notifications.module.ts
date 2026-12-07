@@ -4,6 +4,7 @@ import { EmailModule } from '../email/email.module.js';
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
 
+// Relie les notifications persistées au service de file e-mail.
 @Module({
   imports: [AuthModule, EmailModule],
   controllers: [NotificationsController],

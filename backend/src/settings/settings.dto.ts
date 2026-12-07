@@ -9,6 +9,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+// Valide les paramètres globaux fournis dans une mise à jour partielle.
 export class UpdateSettingsDto {
   @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

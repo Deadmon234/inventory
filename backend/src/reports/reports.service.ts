@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ReportFiltersDto } from './reports.dto.js';
 
+// Complète les compteurs d’état pour inclure aussi les états sans résultat.
 function countsBy<T extends string>(
   values: T[],
   allValues: readonly T[],
@@ -12,6 +13,7 @@ function countsBy<T extends string>(
   return allValues.map((status) => ({ status, count: counts.get(status) ?? 0 }));
 }
 
+// Convertit les résultats groupés de Prisma au format uniforme des rapports.
 function asCountGroups(
   groups: { _count: { _all: number }; [key: string]: unknown }[],
   key: string,
@@ -26,6 +28,7 @@ function asCountGroups(
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Renvoie les valeurs actives disponibles dans les filtres de rapport.
   async getFilters() {
     const [categories, departments, locations] = await Promise.all([
       this.prisma.category.findMany({
@@ -47,6 +50,7 @@ export class ReportsService {
     return { categories, departments, locations };
   }
 
+  // Calcule les indicateurs par équipement, incident, maintenance et affectation.
   async get(filters: ReportFiltersDto) {
     const from = filters.from ? new Date(filters.from) : undefined;
     const to = filters.to ? new Date(filters.to) : undefined;
@@ -295,6 +299,7 @@ export class ReportsService {
     };
   }
 
+  // Convertit les dates reçues en intervalle inclusif exploitable par Prisma.
   private dateRange(
     from?: string,
     to?: string,
@@ -314,6 +319,7 @@ export class ReportsService {
     return range;
   }
 
+  // Regroupe les équipements par référence pour produire les séries du rapport.
   private groupEquipment(
     equipments: {
       department: { id: string; name: string } | null;

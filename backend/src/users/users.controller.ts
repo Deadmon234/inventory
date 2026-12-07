@@ -23,16 +23,19 @@ import { UsersService } from './users.service.js';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  // Renvoie les comptes avec filtres et pagination.
   @Get()
   list(@Query() query: ListUsersDto) {
     return this.usersService.list(query);
   }
 
+  // Fournit les rôles attribuables dans l’administration des comptes.
   @Get('roles')
   listRoles() {
     return this.usersService.listRoles();
   }
 
+  // Crée un compte et déclenche son parcours d’initialisation.
   @Post()
   create(
     @Body() body: CreateUserDto,
@@ -41,6 +44,7 @@ export class UsersController {
     return this.usersService.create(body, actor);
   }
 
+  // Modifie le rôle ou le statut actif d’un compte.
   @Patch(':id')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,

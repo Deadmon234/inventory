@@ -39,6 +39,7 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
+  // Vérifie les identifiants et ouvre une session avec jetons d’accès et de renouvellement.
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
@@ -67,6 +68,7 @@ export class AuthService {
   async loginWithGoogle(credential: string) { ... }
   */
 
+  // Valide la session de renouvellement et émet un nouveau jeton d’accès.
   async refresh(refreshToken: string) {
     let payload: RefreshTokenPayload;
     try {
@@ -117,6 +119,7 @@ export class AuthService {
     return this.createAccessSession(user);
   }
 
+  // Invalide les jetons existants en incrémentant la version de session.
   async logout(userId: string): Promise<void> {
     const result = await this.prisma.user.updateMany({
       where: { id: userId },
@@ -127,6 +130,7 @@ export class AuthService {
     }
   }
 
+  // Enregistre une demande de réinitialisation sans révéler si l’adresse existe.
   async requestPasswordReset(email: string) {
     const user = await this.prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
@@ -195,6 +199,7 @@ export class AuthService {
     return PASSWORD_RESET_RESPONSE;
   }
 
+  // Consomme le jeton à usage unique, change le mot de passe et révoque les sessions.
   async resetPassword(token: string, password: string) {
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const passwordHash = await hash(password, 12);
@@ -256,6 +261,7 @@ export class AuthService {
     return { message: 'Votre mot de passe a été réinitialisé.' };
   }
 
+  // Limite les données exposées au frontend à l’identité et au rôle utiles.
   private toAuthenticatedUser(user: {
     id: string;
     email: string;
@@ -268,6 +274,7 @@ export class AuthService {
     };
   }
 
+  // Crée un JWT d’accès associé à la version de session courante.
   private async createAccessSession(user: {
     id: string;
     email: string;
@@ -290,6 +297,7 @@ export class AuthService {
     };
   }
 
+  // Génère le jeton de renouvellement associé au compte actif.
   private async createSession(user: {
     id: string;
     email: string;

@@ -1,5 +1,6 @@
 import { IsDateString, IsOptional, IsUUID } from 'class-validator';
 
+// Valide la période et les références utilisées pour filtrer les rapports.
 export class ReportFiltersDto {
   @IsOptional()
   @IsDateString()

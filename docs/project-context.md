@@ -1,6 +1,6 @@
 # PEEX Inventory — contexte de reprise
 
-> **État vérifié le 3 décembre 2026.** Ce document décrit le code présent dans le dépôt, pas uniquement les fonctionnalités prévues. Les éléments en cours de conception ou absents du code sont signalés comme tels.
+> **État relu le 7 décembre 2026.** Ce document décrit le code présent dans le dépôt, pas uniquement les fonctionnalités prévues. Les éléments en cours de conception ou absents du code sont signalés comme tels.
 >
 > **Pour une nouvelle conversation ChatGPT :** joindre ou coller ce document, puis indiquer la modification souhaitée. Vérifier le code source lié avant toute décision technique, car ce récapitulatif peut prendre du retard entre deux mises à jour.
 
@@ -13,6 +13,8 @@ PEEX Inventory est une application de gestion du patrimoine matériel de PEEX Ex
 - **Base de données** : PostgreSQL, accès via Prisma. Le schéma Prisma et ses migrations sont dans `backend/prisma/`; un script SQL de référence est dans `database/schema.sql`.
 
 En local, les ports configurés par défaut sont `3000` (frontend) et `3001` (API). La documentation des contrats est dans [`docs/api-contract.md`](./api-contract.md) et les modèles métier sont dans [`docs/uml/`](./uml/README.md).
+
+Un guide de lecture du parcours des requêtes, des modules métier, des données et des intégrations est disponible dans [`docs/fonctionnement-plateforme.md`](./fonctionnement-plateforme.md).
 
 Versions principales déclarées dans les manifestes : Next.js `16.4.6`, React `19.3.0`, NestJS `12`, Prisma `6.19.3`, TypeScript `5` côté frontend et `6` côté backend. Le backend est configuré en modules ES (`"type": "module"`).
 

@@ -11,11 +11,13 @@ import { ReportsService } from './reports.service.js';
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  // Renvoie les valeurs actives disponibles pour filtrer les rapports.
   @Get('filters')
   getFilters() {
     return this.reportsService.getFilters();
   }
 
+  // Calcule les agrégats du parc selon la période et les références fournies.
   @Get()
   get(@Query() filters: ReportFiltersDto) {
     return this.reportsService.get(filters);

@@ -5,6 +5,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { IncidentsController } from './incidents.controller.js';
 import { IncidentsService } from './incidents.service.js';
 
+// Relie les routes d’incidents à leurs services et à la persistance.
 @Module({
   imports: [AuthModule, EquipmentsModule, NotificationsModule],
   controllers: [IncidentsController],

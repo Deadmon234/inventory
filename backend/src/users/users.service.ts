@@ -39,6 +39,7 @@ export class UsersService {
     private readonly config: ConfigService,
   ) {}
 
+  // Liste les comptes en appliquant les filtres de rôle, recherche et pagination.
   async list(query: ListUsersDto) {
     const where: Prisma.UserWhereInput = { deletedAt: null };
     if (query.role) where.role = { name: query.role };
@@ -69,6 +70,7 @@ export class UsersService {
     };
   }
 
+  // Renvoie les rôles connus et attribuables par l’administration.
   listRoles() {
     return this.prisma.role.findMany({
       where: { name: { in: [...APP_ROLES] } },
@@ -77,6 +79,7 @@ export class UsersService {
     });
   }
 
+  // Crée un compte et déclenche l’envoi de son lien d’initialisation.
   async create(dto: CreateUserDto, actor: AuthenticatedUser) {
     const passwordHash = await hash(randomBytes(32).toString('base64url'), 12);
     const token = randomBytes(32).toString('hex');
@@ -161,6 +164,7 @@ export class UsersService {
     }
   }
 
+  // Applique les changements autorisés et révoque les sessions si nécessaire.
   async update(
     id: string,
     dto: UpdateUserDto,

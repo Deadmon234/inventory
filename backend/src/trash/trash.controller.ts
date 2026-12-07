@@ -19,11 +19,13 @@ import { TrashService } from './trash.service.js';
 export class TrashController {
   constructor(private readonly trashService: TrashService) {}
 
+  // Retourne les types et les éléments accessibles selon le rôle connecté.
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
     return this.trashService.list(user);
   }
 
+  // Masque l’élément des listes actives sans le supprimer de la base.
   @Delete(':type/:id')
   moveToTrash(
     @Param('type') type: string,
@@ -33,6 +35,7 @@ export class TrashController {
     return this.trashService.moveToTrash(type, id, user);
   }
 
+  // Restaure un élément si le rôle de l’utilisateur autorise sa gestion.
   @Patch(':type/:id/restore')
   restore(
     @Param('type') type: string,
@@ -42,6 +45,7 @@ export class TrashController {
     return this.trashService.restore(type, id, user);
   }
 
+  // La suppression physique est réservée aux administrateurs.
   @Delete(':type/:id/permanent')
   @Roles('ADMIN')
   permanentlyDelete(

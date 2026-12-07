@@ -51,6 +51,7 @@ const EQUIPMENT_DETAIL_SELECT = {
 export class EquipmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Charge la fiche complète d’un équipement non supprimé.
   async getById(id: string) {
     const equipment = await this.prisma.equipment.findFirst({
       where: { id, deletedAt: null },
@@ -62,6 +63,7 @@ export class EquipmentsService {
     return equipment;
   }
 
+  // Génère le code d’inventaire et valide les références avant la création.
   async create(dto: CreateEquipmentDto) {
     await this.validateReferences(dto);
 
@@ -96,6 +98,7 @@ export class EquipmentsService {
     }
   }
 
+  // Applique les champs transmis après avoir vérifié l’état et les références.
   async update(id: string, dto: UpdateEquipmentDto, actorId?: string) {
     if (Object.values(dto).every((value) => value === undefined)) {
       throw new BadRequestException('Aucune modification à enregistrer.');
@@ -186,6 +189,7 @@ export class EquipmentsService {
     }
   }
 
+  // Archive l’équipement si aucune affectation active ne l’empêche.
   async archive(id: string) {
     const current = await this.prisma.equipment.findFirst({
       where: { id, deletedAt: null },
@@ -222,6 +226,7 @@ export class EquipmentsService {
     }
   }
 
+  // Remplace les caractéristiques libres en vérifiant leurs noms et valeurs.
   async updateCharacteristics(
     id: string,
     dto: UpdateEquipmentCharacteristicsDto,
@@ -275,6 +280,7 @@ export class EquipmentsService {
     }
   }
 
+  // Restaure un équipement archivé en conservant son historique.
   async unarchive(id: string) {
     const current = await this.prisma.equipment.findFirst({
       where: { id, deletedAt: null },
@@ -298,6 +304,7 @@ export class EquipmentsService {
     }
   }
 
+  // Recherche et pagine l’inventaire selon les critères fournis.
   async list(query: ListEquipmentsDto) {
     const where = this.buildWhere(query);
     const skip = (query.page - 1) * query.pageSize;
@@ -350,6 +357,7 @@ export class EquipmentsService {
     };
   }
 
+  // Renvoie les références actives utilisables dans les filtres d’inventaire.
   async getFilters() {
     const [categories, departments, locations] = await Promise.all([
       this.prisma.category.findMany({
@@ -372,6 +380,7 @@ export class EquipmentsService {
     return { categories, departments, locations };
   }
 
+  // Calcule les compteurs d’équipements actifs et d’affectations.
   async getSummary() {
     const activeEquipment = {
       administrativeStatus: 'ACTIVE',
@@ -413,6 +422,7 @@ export class EquipmentsService {
     };
   }
 
+  // Convertit les critères de recherche en filtres Prisma.
   private buildWhere(query: ListEquipmentsDto): Prisma.EquipmentWhereInput {
     const where: Prisma.EquipmentWhereInput = {
       administrativeStatus: query.administrativeStatus ?? 'ACTIVE',
@@ -458,6 +468,7 @@ export class EquipmentsService {
     return where;
   }
 
+  // Vérifie que les références associées existent et sont actives.
   private async validateReferences(
     dto: {
       categoryId?: string;
@@ -507,6 +518,7 @@ export class EquipmentsService {
     }
   }
 
+  // Traduit les erreurs de persistance connues en réponses métier explicites.
   private throwPersistenceError(error: unknown): never {
     const code =
       typeof error === 'object' && error !== null && 'code' in error

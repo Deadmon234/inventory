@@ -20,6 +20,7 @@ export const MAINTENANCE_STATUSES = [
   'CANCELLED',
 ] as const;
 
+// Valide les filtres et la pagination de la liste des interventions.
 export class ListMaintenanceDto {
   @IsOptional()
   @Type(() => Number)
@@ -57,6 +58,7 @@ export class ListMaintenanceDto {
   q?: string;
 }
 
+// Valide la planification et les informations initiales d’une intervention.
 export class CreateMaintenanceDto {
   @IsUUID()
   equipmentId!: string;
@@ -113,6 +115,7 @@ export class CreateMaintenanceDto {
   comment?: string | null;
 }
 
+// Valide les champs opérationnels modifiables d’une intervention.
 export class UpdateMaintenanceDto {
   @IsOptional()
   @IsIn(MAINTENANCE_STATUSES)
@@ -164,6 +167,7 @@ export class UpdateMaintenanceDto {
   comment?: string | null;
 }
 
+// Valide l’identifiant du technicien affecté à l’intervention.
 export class AssignMaintenanceTechnicianDto {
   @IsUUID()
   technicianId!: string;

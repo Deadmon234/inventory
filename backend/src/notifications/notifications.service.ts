@@ -23,6 +23,7 @@ export class NotificationsService {
     private readonly config: ConfigService,
   ) {}
 
+  // Déduplique les notifications de l’événement et met leurs e-mails en file.
   async publish(
     transaction: Prisma.TransactionClient,
     eventId: string,
@@ -78,6 +79,7 @@ export class NotificationsService {
     );
   }
 
+  // Charge les notifications du compte et actualise les rappels échus.
   async listForUser(userId: string) {
     await this.ensureOverdueReminders();
     const [items, unreadCount] = await Promise.all([
@@ -91,6 +93,7 @@ export class NotificationsService {
     return { items, unreadCount };
   }
 
+  // Marque comme lue une notification appartenant à son destinataire.
   async markRead(id: string, userId: string) {
     const result = await this.prisma.notification.updateMany({
       where: { id, userId, readAt: null },
@@ -108,6 +111,7 @@ export class NotificationsService {
     });
   }
 
+  // Marque en une opération toutes les notifications non lues du compte.
   async markAllRead(userId: string) {
     const updatedAt = new Date();
     const result = await this.prisma.notification.updateMany({
@@ -117,6 +121,7 @@ export class NotificationsService {
     return { updatedCount: result.count };
   }
 
+  // Génère une fois par jour les rappels de maintenance échue si l’option est active.
   async ensureOverdueReminders(): Promise<void> {
     const settings = await this.prisma.appSetting.findUniqueOrThrow({
       where: { id: 1 },
@@ -170,6 +175,7 @@ export class NotificationsService {
     });
   }
 
+  // Prépare les e-mails associés aux notifications persistées.
   private async queueNotificationEmails(
     transaction: Prisma.TransactionClient,
     notifications: {
@@ -227,6 +233,7 @@ export class NotificationsService {
     );
   }
 
+  // Personnalise la salutation uniquement si l’adresse correspond à un profil unique.
   private async findRecipientNames(
     transaction: Prisma.TransactionClient,
     recipientIds: string[],

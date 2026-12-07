@@ -21,6 +21,7 @@ export const INCIDENT_STATUSES = [
 
 export const INCIDENT_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
 
+// Valide les filtres et la pagination de la liste d’incidents.
 export class ListIncidentsDto {
   @IsOptional()
   @Type(() => Number)
@@ -54,6 +55,7 @@ export class ListIncidentsDto {
   q?: string;
 }
 
+// Valide la description initiale d’un incident déclaré.
 export class CreateIncidentDto {
   @IsUUID()
   equipmentId!: string;
@@ -75,6 +77,7 @@ export class CreateIncidentDto {
   priority?: (typeof INCIDENT_PRIORITIES)[number];
 }
 
+// Valide la transition demandée et le commentaire d’historique éventuel.
 export class UpdateIncidentStatusDto {
   @IsIn(INCIDENT_STATUSES)
   status!: (typeof INCIDENT_STATUSES)[number];
@@ -86,6 +89,7 @@ export class UpdateIncidentStatusDto {
   comment?: string;
 }
 
+// Valide l’identifiant du technicien à attribuer à l’incident.
 export class AssignIncidentTechnicianDto {
   @IsUUID()
   technicianId!: string;

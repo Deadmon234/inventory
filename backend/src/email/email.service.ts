@@ -9,6 +9,7 @@ export class EmailService {
   private readonly sender: string;
   private readonly replyTo: string | undefined;
 
+  // Valide les paramètres SMTP et construit le transport s’il peut envoyer des messages.
   constructor(config: ConfigService) {
     const host = config.get<string>('SMTP_HOST')?.trim();
     const sender = config.get<string>('MAIL_FROM')?.trim();
@@ -41,6 +42,7 @@ export class EmailService {
         : null;
   }
 
+  // Envoie le message texte et, si fourni, son contenu HTML de marque.
   async send(
     recipient: string,
     subject: string,

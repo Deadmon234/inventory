@@ -27,6 +27,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly email: EmailService,
   ) {}
 
+  // Lance le traitement périodique lorsque le transport SMTP est disponible.
   onModuleInit(): void {
     if (!this.email.isConfigured) {
       this.logger.warn(
@@ -41,10 +42,12 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
     this.timer.unref();
   }
 
+  // Libère le minuteur de traitement à l’arrêt du module.
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
   }
 
+  // Insère les messages dans la file au sein de la transaction métier reçue.
   async enqueue(
     transaction: EmailOutboxTransaction,
     messages: QueuedEmail[],
@@ -56,6 +59,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // Traite les messages échus, protège leur réservation et planifie les reprises.
   async processPending(): Promise<void> {
     if (!this.email.isConfigured || this.processing) return;
     this.processing = true;

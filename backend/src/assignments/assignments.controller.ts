@@ -27,24 +27,28 @@ import {
 export class AssignmentsController {
   constructor(private readonly assignmentsService: AssignmentsService) {}
 
+  // Renvoie les affectations filtrées et paginées pour les rôles autorisés.
   @Get()
   @Roles('ADMIN', 'RESPONSABLE', 'SUPERVISEUR', 'AGENT')
   list(@Query() query: ListAssignmentsDto) {
     return this.assignmentsService.list(query);
   }
 
+  // Fournit les choix actifs nécessaires au formulaire d’affectation.
   @Get('filters')
   @Roles('ADMIN', 'RESPONSABLE', 'SUPERVISEUR', 'AGENT')
   getFilters() {
     return this.assignmentsService.getFilters();
   }
 
+  // Renvoie les compteurs synthétiques des affectations.
   @Get('summary')
   @Roles('ADMIN', 'RESPONSABLE', 'SUPERVISEUR', 'AGENT')
   getSummary() {
     return this.assignmentsService.getSummary();
   }
 
+  // Crée une affectation en associant son auteur au compte courant.
   @Post()
   @Roles('ADMIN', 'RESPONSABLE', 'SUPERVISEUR', 'AGENT')
   create(
@@ -54,6 +58,7 @@ export class AssignmentsController {
     return this.assignmentsService.create(body, user.id);
   }
 
+  // Enregistre la restitution d’une affectation existante.
   @Post(':id/return')
   @Roles('ADMIN', 'RESPONSABLE', 'SUPERVISEUR', 'AGENT')
   @HttpCode(HttpStatus.OK)

@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { APP_ROLES } from '../auth/auth.types.js';
 
+// Valide la recherche, le rôle et la pagination des comptes.
 export class ListUsersDto {
   @IsOptional()
   @Type(() => Number)
@@ -37,6 +38,7 @@ export class ListUsersDto {
   role?: (typeof APP_ROLES)[number];
 }
 
+// Valide l’adresse et le rôle du compte à créer.
 export class CreateUserDto {
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
@@ -49,6 +51,7 @@ export class CreateUserDto {
   role!: (typeof APP_ROLES)[number];
 }
 
+// Valide les changements de rôle ou d’activation d’un compte.
 export class UpdateUserDto {
   @IsOptional()
   @IsIn(APP_ROLES)

@@ -4,6 +4,7 @@ import { EmailModule } from '../email/email.module.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
 
+// Enregistre la gestion des comptes réservée aux administrateurs.
 @Module({
   imports: [AuthModule, EmailModule],
   controllers: [UsersController],

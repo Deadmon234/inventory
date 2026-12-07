@@ -28,6 +28,7 @@ import { MaintenanceService } from './maintenance.service.js';
 export class MaintenanceController {
   constructor(private readonly maintenanceService: MaintenanceService) {}
 
+  // Renvoie les interventions visibles par l’administrateur ou le technicien courant.
   @Get()
   list(
     @Query() query: ListMaintenanceDto,
@@ -36,16 +37,19 @@ export class MaintenanceController {
     return this.maintenanceService.list(query, user);
   }
 
+  // Fournit les équipements et techniciens proposés dans les formulaires.
   @Get('filters')
   getFilters(@CurrentUser() user: AuthenticatedUser) {
     return this.maintenanceService.getFilters(user);
   }
 
+  // Renvoie les compteurs d’interventions visibles par l’utilisateur.
   @Get('summary')
   getSummary(@CurrentUser() user: AuthenticatedUser) {
     return this.maintenanceService.getSummary(user);
   }
 
+  // Charge le détail et l’historique de l’intervention selon les droits.
   @Get(':id')
   getById(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -54,6 +58,7 @@ export class MaintenanceController {
     return this.maintenanceService.getById(id, user);
   }
 
+  // Planifie une intervention et applique les règles liées au rôle créateur.
   @Post()
   create(
     @Body() body: CreateMaintenanceDto,
@@ -62,6 +67,7 @@ export class MaintenanceController {
     return this.maintenanceService.create(body, user);
   }
 
+  // Modifie les informations ou fait évoluer le cycle de vie de l’intervention.
   @Patch(':id')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -71,6 +77,7 @@ export class MaintenanceController {
     return this.maintenanceService.update(id, body, user);
   }
 
+  // Réattribue une intervention non clôturée; cette action est réservée à ADMIN.
   @Patch(':id/technician')
   @Roles('ADMIN')
   assignTechnician(

@@ -9,6 +9,7 @@ export class DashboardService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  // Prépare les rappels échus puis agrège les chiffres et l’activité de l’utilisateur.
   async getSummary(userId: string) {
     await this.notifications.ensureOverdueReminders();
 

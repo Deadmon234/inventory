@@ -25,6 +25,7 @@ import { RolesGuard } from './roles.guard.js';
 
 const REFRESH_COOKIE_NAME = 'peex.refresh';
 
+// Extrait une valeur de cookie sans dépendre d’un middleware de parsing supplémentaire.
 function readCookie(cookieHeader: string | undefined, name: string): string | null {
   const prefix = `${name}=`;
   const cookie = cookieHeader
@@ -41,6 +42,7 @@ export class AuthController {
     private readonly config: ConfigService,
   ) {}
 
+  // Authentifie l’utilisateur et garde le jeton de renouvellement dans un cookie HttpOnly.
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -62,6 +64,7 @@ export class AuthController {
   async loginWithGoogle(...) { ... }
   */
 
+  // Renouvelle le jeton d’accès à partir du cookie de session, puis l’efface si la session est invalide.
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -93,24 +96,28 @@ export class AuthController {
     }
   }
 
+  // Demande un lien de réinitialisation sans exposer l’existence d’un compte.
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   forgotPassword(@Body() body: ForgotPasswordDto) {
     return this.authService.requestPasswordReset(body.email);
   }
 
+  // Valide le jeton à usage unique et transmet le nouveau mot de passe au service.
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   resetPassword(@Body() body: ResetPasswordDto) {
     return this.authService.resetPassword(body.token, body.password);
   }
 
+  // Renvoie l’identité déjà vérifiée par le guard JWT.
   @Get('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
   me(@CurrentUser() user: AuthenticatedUser): AuthenticatedUser {
     return user;
   }
 
+  // Révoque la session courante et supprime le cookie de renouvellement.
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -122,6 +129,7 @@ export class AuthController {
     response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
   }
 
+  // Configure le cookie de session selon l’environnement d’exécution.
   private refreshCookieOptions() {
     const isProduction =
       this.config.get<string>('NODE_ENV') === 'production';
