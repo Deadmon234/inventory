@@ -16,14 +16,20 @@ describe('IncidentsService', () => {
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(),
     },
-    equipment: { findUnique: vi.fn(), findMany: vi.fn() },
+    equipment: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+    },
     user: { findMany: vi.fn(), findFirst: vi.fn() },
     auditLog: { findMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   };
+  const notifications = { publish: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -33,7 +39,7 @@ describe('IncidentsService', () => {
       providers: [
         IncidentsService,
         { provide: EquipmentStatusService, useValue: { synchronize: vi.fn() } },
-        { provide: NotificationsService, useValue: { publish: vi.fn() } },
+        { provide: NotificationsService, useValue: notifications },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -74,7 +80,7 @@ describe('IncidentsService', () => {
   });
 
   it('creates an incident for an active equipment and records its creation', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
     });
@@ -83,7 +89,7 @@ describe('IncidentsService', () => {
       reference: 'INC-2026-12345678',
       priority: 'HIGH',
       problemType: 'Écran noir',
-      equipment: { code: 'EQ-001' },
+      equipment: { code: 'EQ-001', name: 'Ordinateur Dell' },
     });
 
     await expect(
@@ -120,10 +126,23 @@ describe('IncidentsService', () => {
         }),
       }),
     );
+    expect(notifications.publish).toHaveBeenCalledWith(
+      prisma,
+      'audit-id',
+      ['reporter-id'],
+      {
+        title: expect.stringMatching(/^Nouvel incident · INC-2026-/),
+        message:
+          'Un nouvel incident a été signalé pour l’appareil « Ordinateur Dell » (code : EQ-001).',
+        entityType: 'INCIDENT',
+        entityId: 'incident-id',
+        personalizeRecipient: true,
+      },
+    );
   });
 
   it('rejects archived equipment and unknown equipment', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ARCHIVED',
     });
@@ -138,7 +157,7 @@ describe('IncidentsService', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
 
-    prisma.equipment.findUnique.mockResolvedValue(null);
+    prisma.equipment.findFirst.mockResolvedValue(null);
     await expect(
       service.create(
         {
@@ -152,7 +171,7 @@ describe('IncidentsService', () => {
   });
 
   it('applies allowed status transitions and logs the actor and comment', async () => {
-    prisma.incident.findUnique
+    prisma.incident.findFirst
       .mockResolvedValueOnce({
         id: 'incident-id',
         equipmentId: 'equipment-id',
@@ -193,7 +212,7 @@ describe('IncidentsService', () => {
   });
 
   it('rejects forbidden technician updates and invalid status transitions', async () => {
-    prisma.incident.findUnique.mockResolvedValue({
+    prisma.incident.findFirst.mockResolvedValue({
       id: 'incident-id',
       status: 'NEW',
       technicianId: 'assigned-tech',
@@ -221,7 +240,7 @@ describe('IncidentsService', () => {
   });
 
   it('assigns only active technician accounts and records the assignment', async () => {
-    prisma.incident.findUnique
+    prisma.incident.findFirst
       .mockResolvedValueOnce({ id: 'incident-id', technicianId: null })
       .mockResolvedValueOnce({
         id: 'incident-id',
@@ -245,6 +264,7 @@ describe('IncidentsService', () => {
         where: {
           id: 'technician-id',
           active: true,
+          deletedAt: null,
           role: { name: 'TECHNICIEN' },
         },
       }),
@@ -263,7 +283,7 @@ describe('IncidentsService', () => {
   });
 
   it('includes audit history and linked maintenance records in incident details', async () => {
-    prisma.incident.findUnique.mockResolvedValue({
+    prisma.incident.findFirst.mockResolvedValue({
       id: 'incident-id',
       maintenance: [{ id: 'maintenance-id' }],
     });

@@ -14,11 +14,13 @@ describe('AssignmentsService', () => {
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
     equipment: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
     employee: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -60,8 +62,42 @@ describe('AssignmentsService', () => {
     );
   });
 
+  it('includes employee type in beneficiary options so the UI can select trainees', async () => {
+    prisma.equipment.findMany.mockResolvedValue([]);
+    prisma.employee.findMany.mockResolvedValue([
+      {
+        id: 'trainee-id',
+        firstname: 'Awa',
+        lastname: 'Diallo',
+        type: 'STAGIAIRE',
+      },
+    ]);
+    prisma.department.findMany.mockResolvedValue([]);
+    prisma.location.findMany.mockResolvedValue([]);
+
+    await expect(service.getFilters()).resolves.toEqual({
+      equipments: [],
+      employees: [
+        {
+          id: 'trainee-id',
+          firstname: 'Awa',
+          lastname: 'Diallo',
+          type: 'STAGIAIRE',
+        },
+      ],
+      departments: [],
+      locations: [],
+    });
+    expect(prisma.employee.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: 'ACTIVE', deletedAt: null },
+        select: { id: true, firstname: true, lastname: true, type: true },
+      }),
+    );
+  });
+
   it('creates an employee assignment from the authenticated user', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
       operatingStatus: 'FUNCTIONAL',
@@ -102,7 +138,7 @@ describe('AssignmentsService', () => {
   });
 
   it('refuses an equipment already assigned', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
       operatingStatus: 'FUNCTIONAL',
@@ -123,7 +159,7 @@ describe('AssignmentsService', () => {
   });
 
   it('rejects inactive or unusable equipment', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
       operatingStatus: 'MAINTENANCE',
@@ -144,7 +180,7 @@ describe('AssignmentsService', () => {
   });
 
   it('rejects an unknown equipment', async () => {
-    prisma.equipment.findUnique.mockResolvedValue(null);
+    prisma.equipment.findFirst.mockResolvedValue(null);
     await expect(
       service.create(
         {
@@ -159,7 +195,7 @@ describe('AssignmentsService', () => {
   });
 
   it('returns an active assignment and validates the date', async () => {
-    prisma.assignment.findUnique.mockResolvedValue({
+    prisma.assignment.findFirst.mockResolvedValue({
       id: 'assignment-id',
       status: 'ACTIVE',
       returnedAt: null,

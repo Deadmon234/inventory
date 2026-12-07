@@ -14,9 +14,11 @@ let EmailService = class EmailService {
     isConfigured;
     transporter;
     sender;
+    replyTo;
     constructor(config) {
         const host = config.get('SMTP_HOST')?.trim();
         const sender = config.get('MAIL_FROM')?.trim();
+        const replyTo = config.get('MAIL_REPLY_TO')?.trim();
         const username = config.get('SMTP_USER')?.trim();
         const password = config.get('SMTP_PASSWORD');
         const portValue = config.get('SMTP_PORT') ?? '587';
@@ -28,6 +30,7 @@ let EmailService = class EmailService {
             throw new Error('SMTP_USER and SMTP_PASSWORD must be set together.');
         }
         this.sender = sender ?? '';
+        this.replyTo = replyTo || undefined;
         this.isConfigured = Boolean(host && sender);
         this.transporter =
             host && sender
@@ -41,7 +44,7 @@ let EmailService = class EmailService {
                 })
                 : null;
     }
-    async send(recipient, subject, text) {
+    async send(recipient, subject, text, html) {
         if (!this.transporter || !this.isConfigured) {
             throw new Error('SMTP is not configured.');
         }
@@ -50,6 +53,8 @@ let EmailService = class EmailService {
             to: recipient,
             subject,
             text,
+            ...(html ? { html } : {}),
+            ...(this.replyTo ? { replyTo: this.replyTo } : {}),
         });
     }
 };

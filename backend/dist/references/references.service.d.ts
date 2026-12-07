@@ -1,14 +1,19 @@
+import { ConfigService } from '@nestjs/config';
+import { EmailOutboxService } from '../email/email-outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateCategoryDto, CreateDepartmentDto, CreateEmployeeDto, CreateLocationDto, UpdateCategoryDto, UpdateDepartmentDto, UpdateEmployeeDto, UpdateLocationDto } from './references.dto.js';
 export declare class ReferencesService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly emailOutbox;
+    private readonly config;
+    constructor(prisma: PrismaService, emailOutbox: EmailOutboxService, config: ConfigService);
     list(): Promise<{
         categories: {
             name: string;
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
         }[];
@@ -17,6 +22,7 @@ export declare class ReferencesService {
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
             responsibleId: string | null;
@@ -31,6 +37,7 @@ export declare class ReferencesService {
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
             parentId: string | null;
@@ -45,11 +52,13 @@ export declare class ReferencesService {
             status: string;
             createdAt: Date;
             email: string | null;
+            deletedAt: Date | null;
             departmentId: string | null;
             matricule: string;
             firstname: string;
             lastname: string;
             phone: string | null;
+            type: string;
             position: string | null;
         })[];
     }>;
@@ -58,6 +67,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -66,6 +76,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -80,6 +91,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -94,11 +106,13 @@ export declare class ReferencesService {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
     updateCategory(id: string, dto: UpdateCategoryDto): Promise<{
@@ -106,6 +120,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -114,6 +129,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -128,6 +144,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -142,11 +159,13 @@ export declare class ReferencesService {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
     setCategoryActive(id: string, active: boolean): Promise<{
@@ -154,6 +173,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -162,6 +182,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -171,6 +192,7 @@ export declare class ReferencesService {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -180,11 +202,13 @@ export declare class ReferencesService {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
     private createWithUniqueCode;

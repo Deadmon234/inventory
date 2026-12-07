@@ -21,7 +21,6 @@ import { EmailModule } from '../email/email.module.js';
         }
         return {
           secret,
-          signOptions: { expiresIn: '15m' },
         };
       },
     }),

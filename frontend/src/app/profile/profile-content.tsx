@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ApiError, clearSession, getServerSessionUser, getSessionUser, requestApi, subscribeToSession } from "@/lib/api";
 import { Icon } from "@/components/icon";
 
+// Affiche les informations de session et permet de fermer proprement le compte.
 export default function ProfileContent() {
   const router = useRouter();
   const user = useSyncExternalStore(
@@ -16,6 +17,7 @@ export default function ProfileContent() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Révoque la session côté API avant de supprimer ses données côté client.
   async function logout() {
     setLoggingOut(true);
     setError(null);
@@ -35,6 +37,7 @@ export default function ProfileContent() {
     }
   }
 
+  // Sans session, dirige l’utilisateur vers la page de connexion.
   if (!user) {
     return (
       <div className="dashboard-content management-page">
@@ -57,6 +60,7 @@ export default function ProfileContent() {
     <div className="dashboard-content management-page">
       <section className="welcome-row"><div><div className="eyebrow">COMPTE UTILISATEUR</div><h1>Mon profil</h1><p>Consultez vos informations et les droits associés à votre compte.</p></div></section>
       <div className="profile-layout">
+        {/* Résume l’identité et les droits associés au rôle. */}
         <aside className="panel profile-summary">
           <div className="profile-summary-avatar">{initials}</div>
           <h2>{displayName}</h2>
@@ -64,6 +68,7 @@ export default function ProfileContent() {
           <span className={`role-pill role-${user.role.toLowerCase()}`}>{user.role}</span>
           <div className="profile-access"><Icon name="assignment" size={17} /><div><strong>{isAdministrator ? "Accès complet" : `Rôle ${user.role}`}</strong><span>{isAdministrator ? "Toutes les fonctions métier" : "Permissions selon votre rôle"}</span></div></div>
         </aside>
+        {/* Présente les données issues de la session en lecture seule. */}
         <section className="panel settings-panel profile-details">
           <div className="settings-section-heading"><div className="settings-section-icon"><Icon name="users" size={18} /></div><div><h2>Informations du compte</h2><p>Les données affichées proviennent de votre session.</p></div></div>
           <div className="settings-form">

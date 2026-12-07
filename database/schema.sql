@@ -35,6 +35,7 @@ CREATE TABLE employees (
     email VARCHAR(255),
     phone VARCHAR(50),
     department_id UUID REFERENCES departments(id),
+    type VARCHAR(50) NOT NULL DEFAULT 'EMPLOYEE',
     position VARCHAR(150),
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -63,6 +64,8 @@ CREATE TABLE locations (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE SEQUENCE equipment_inventory_code_seq AS BIGINT START WITH 1;
+
 CREATE TABLE equipments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     code VARCHAR(50) NOT NULL UNIQUE,
@@ -73,7 +76,7 @@ CREATE TABLE equipments (
     serial_number VARCHAR(150),
     description TEXT,
     acquisition_date DATE,
-    supplier VARCHAR(255),
+    owner VARCHAR(255),
     acquisition_price NUMERIC(15, 2),
     warranty_months INTEGER,
     operating_status VARCHAR(30) NOT NULL DEFAULT 'FUNCTIONAL',
@@ -84,6 +87,17 @@ CREATE TABLE equipments (
     comment TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE equipment_characteristics (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    equipment_id UUID NOT NULL REFERENCES equipments(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    value VARCHAR(1000) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_equipment_characteristics_equipment_name
+        UNIQUE (equipment_id, name)
 );
 
 CREATE TABLE assignments (

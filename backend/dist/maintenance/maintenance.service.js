@@ -100,13 +100,17 @@ let MaintenanceService = class MaintenanceService {
     async getFilters(actor) {
         const [equipments, incidents, technicians] = await Promise.all([
             this.prisma.equipment.findMany({
-                where: { administrativeStatus: { not: 'ARCHIVED' } },
+                where: {
+                    administrativeStatus: { not: 'ARCHIVED' },
+                    deletedAt: null,
+                },
                 orderBy: { name: 'asc' },
                 select: { id: true, code: true, name: true },
             }),
             this.prisma.incident.findMany({
                 where: {
                     status: { not: 'CLOSED' },
+                    deletedAt: null,
                     equipment: { administrativeStatus: { not: 'ARCHIVED' } },
                 },
                 orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }],
@@ -119,7 +123,11 @@ let MaintenanceService = class MaintenanceService {
             }),
             actor.role === 'ADMIN'
                 ? this.prisma.user.findMany({
-                    where: { active: true, role: { name: 'TECHNICIEN' } },
+                    where: {
+                        active: true,
+                        deletedAt: null,
+                        role: { name: 'TECHNICIEN' },
+                    },
                     orderBy: { email: 'asc' },
                     select: { id: true, email: true },
                 })
@@ -170,8 +178,8 @@ let MaintenanceService = class MaintenanceService {
         };
     }
     async create(dto, actor) {
-        const equipment = await this.prisma.equipment.findUnique({
-            where: { id: dto.equipmentId },
+        const equipment = await this.prisma.equipment.findFirst({
+            where: { id: dto.equipmentId, deletedAt: null },
             select: { id: true, administrativeStatus: true },
         });
         if (!equipment) {
@@ -182,7 +190,11 @@ let MaintenanceService = class MaintenanceService {
         }
         if (dto.incidentId) {
             const incident = await this.prisma.incident.findFirst({
-                where: { id: dto.incidentId, equipmentId: dto.equipmentId },
+                where: {
+                    id: dto.incidentId,
+                    equipmentId: dto.equipmentId,
+                    deletedAt: null,
+                },
                 select: { id: true },
             });
             if (!incident) {
@@ -245,8 +257,8 @@ let MaintenanceService = class MaintenanceService {
         });
     }
     async getById(id, actor) {
-        const maintenance = await this.prisma.maintenanceRecord.findUnique({
-            where: { id },
+        const maintenance = await this.prisma.maintenanceRecord.findFirst({
+            where: { id, deletedAt: null },
             select: MAINTENANCE_SELECT,
         });
         if (!maintenance) {
@@ -267,8 +279,8 @@ let MaintenanceService = class MaintenanceService {
         return { ...maintenance, history };
     }
     async update(id, dto, actor) {
-        const current = await this.prisma.maintenanceRecord.findUnique({
-            where: { id },
+        const current = await this.prisma.maintenanceRecord.findFirst({
+            where: { id, deletedAt: null },
             select: {
                 id: true,
                 status: true,
@@ -344,8 +356,8 @@ let MaintenanceService = class MaintenanceService {
         }
         return this.prisma.$transaction(async (transaction) => {
             if (dto.status === 'IN_PROGRESS') {
-                const equipment = await transaction.equipment.findUnique({
-                    where: { id: current.equipmentId },
+                const equipment = await transaction.equipment.findFirst({
+                    where: { id: current.equipmentId, deletedAt: null },
                     select: { operatingStatus: true },
                 });
                 if (!equipment) {
@@ -358,14 +370,15 @@ let MaintenanceService = class MaintenanceService {
                     id,
                     status: current.status,
                     technicianId: current.technicianId,
+                    deletedAt: null,
                 },
                 data,
             });
             if (updated.count !== 1) {
                 throw new ConflictException('L’intervention a été modifiée par une autre requête. Rechargez la fiche.');
             }
-            const maintenance = await transaction.maintenanceRecord.findUnique({
-                where: { id },
+            const maintenance = await transaction.maintenanceRecord.findFirst({
+                where: { id, deletedAt: null },
                 select: MAINTENANCE_SELECT,
             });
             if (!maintenance) {
@@ -408,8 +421,8 @@ let MaintenanceService = class MaintenanceService {
         });
     }
     async assignTechnician(id, dto, actor) {
-        const current = await this.prisma.maintenanceRecord.findUnique({
-            where: { id },
+        const current = await this.prisma.maintenanceRecord.findFirst({
+            where: { id, deletedAt: null },
             select: {
                 id: true,
                 status: true,
@@ -439,14 +452,15 @@ let MaintenanceService = class MaintenanceService {
                     id,
                     status: current.status,
                     technicianId: current.technicianId,
+                    deletedAt: null,
                 },
                 data: { technicianId: dto.technicianId },
             });
             if (updated.count !== 1) {
                 throw new ConflictException('L’intervention a été modifiée par une autre requête. Rechargez la fiche.');
             }
-            const maintenance = await transaction.maintenanceRecord.findUnique({
-                where: { id },
+            const maintenance = await transaction.maintenanceRecord.findFirst({
+                where: { id, deletedAt: null },
                 select: MAINTENANCE_SELECT,
             });
             if (!maintenance) {
@@ -474,7 +488,10 @@ let MaintenanceService = class MaintenanceService {
         });
     }
     scopeWhere(actor) {
-        return actor.role === 'ADMIN' ? {} : { technicianId: actor.id };
+        return {
+            deletedAt: null,
+            ...(actor.role === 'ADMIN' ? {} : { technicianId: actor.id }),
+        };
     }
     assertCanAccess(technicianId, actor) {
         if (actor.role !== 'ADMIN' && technicianId !== actor.id) {
@@ -486,6 +503,7 @@ let MaintenanceService = class MaintenanceService {
             where: {
                 id: technicianId,
                 active: true,
+                deletedAt: null,
                 role: { name: 'TECHNICIEN' },
             },
             select: { id: true },

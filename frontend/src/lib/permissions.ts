@@ -16,6 +16,7 @@ export type WorkspaceSection =
   | "maintenance"
   | "team"
   | "references"
+  | "trash"
   | "settings"
   | "reports"
   | "notifications"
@@ -31,6 +32,7 @@ const sectionsByRole: Record<AppRole, readonly WorkspaceSection[]> = {
     "maintenance",
     "team",
     "references",
+    "trash",
     "settings",
     "reports",
     "notifications",
@@ -43,6 +45,7 @@ const sectionsByRole: Record<AppRole, readonly WorkspaceSection[]> = {
     "inventory",
     "assignments",
     "incidents",
+    "trash",
     "notifications",
     "help",
     "profile",
@@ -53,12 +56,13 @@ const sectionsByRole: Record<AppRole, readonly WorkspaceSection[]> = {
     "inventory",
     "assignments",
     "incidents",
+    "trash",
     "notifications",
     "help",
     "profile",
   ],
-  AGENT: ["inventory", "assignments", "incidents", "notifications", "help", "profile"],
-  TECHNICIEN: ["inventory", "incidents", "maintenance", "notifications", "help", "profile"],
+  AGENT: ["inventory", "assignments", "incidents", "trash", "notifications", "help", "profile"],
+  TECHNICIEN: ["inventory", "incidents", "maintenance", "trash", "notifications", "help", "profile"],
 };
 
 function isAppRole(role: string | null | undefined): role is AppRole {

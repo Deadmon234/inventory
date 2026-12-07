@@ -17,6 +17,7 @@ export declare class AssignmentsService {
                 id: string;
                 firstname: string;
                 lastname: string;
+                type: string;
             } | null;
             location: {
                 name: string;
@@ -58,6 +59,7 @@ export declare class AssignmentsService {
             id: string;
             firstname: string;
             lastname: string;
+            type: string;
         }[];
         departments: {
             name: string;
@@ -86,6 +88,7 @@ export declare class AssignmentsService {
             id: string;
             firstname: string;
             lastname: string;
+            type: string;
         } | null;
         location: {
             name: string;
@@ -126,6 +129,7 @@ export declare class AssignmentsService {
             id: string;
             firstname: string;
             lastname: string;
+            type: string;
         } | null;
         location: {
             name: string;

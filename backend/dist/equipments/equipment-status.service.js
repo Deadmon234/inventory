@@ -9,16 +9,21 @@ let EquipmentStatusService = class EquipmentStatusService {
     async synchronize(transaction, equipmentId, actorId, reason, fallbackStatus) {
         const equipment = await transaction.equipment.findUnique({
             where: { id: equipmentId },
-            select: { operatingStatus: true },
+            select: { operatingStatus: true, deletedAt: true },
         });
-        if (!equipment)
+        if (!equipment || equipment.deletedAt) {
             throw new NotFoundException('Équipement introuvable.');
+        }
         const [activeMaintenance, openIncidents] = await Promise.all([
             transaction.maintenanceRecord.count({
-                where: { equipmentId, status: 'IN_PROGRESS' },
+                where: { equipmentId, status: 'IN_PROGRESS', deletedAt: null },
             }),
             transaction.incident.count({
-                where: { equipmentId, status: { in: ['NEW', 'DIAGNOSIS', 'WAITING_PARTS'] } },
+                where: {
+                    equipmentId,
+                    status: { in: ['NEW', 'DIAGNOSIS', 'WAITING_PARTS'] },
+                    deletedAt: null,
+                },
             }),
         ]);
         const nextStatus = activeMaintenance > 0

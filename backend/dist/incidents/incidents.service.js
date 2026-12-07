@@ -49,6 +49,7 @@ const INCIDENT_LIST_SELECT = {
 const INCIDENT_DETAIL_SELECT = {
     ...INCIDENT_LIST_SELECT,
     maintenance: {
+        where: { deletedAt: null },
         orderBy: [{ startedAt: 'desc' }, { id: 'asc' }],
         select: {
             id: true,
@@ -73,7 +74,7 @@ let IncidentsService = class IncidentsService {
         this.notifications = notifications;
     }
     async list(query) {
-        const where = {};
+        const where = { deletedAt: null };
         if (query.status)
             where.status = query.status;
         if (query.priority)
@@ -108,12 +109,19 @@ let IncidentsService = class IncidentsService {
     async getFilters() {
         const [equipments, technicians] = await Promise.all([
             this.prisma.equipment.findMany({
-                where: { administrativeStatus: { not: 'ARCHIVED' } },
+                where: {
+                    administrativeStatus: { not: 'ARCHIVED' },
+                    deletedAt: null,
+                },
                 orderBy: { name: 'asc' },
                 select: { id: true, code: true, name: true },
             }),
             this.prisma.user.findMany({
-                where: { active: true, role: { name: 'TECHNICIEN' } },
+                where: {
+                    active: true,
+                    deletedAt: null,
+                    role: { name: 'TECHNICIEN' },
+                },
                 orderBy: { email: 'asc' },
                 select: { id: true, email: true },
             }),
@@ -123,18 +131,28 @@ let IncidentsService = class IncidentsService {
     async getSummary() {
         const openStatuses = { notIn: ['RESOLVED', 'CLOSED'] };
         const [openCount, urgentOpenCount, diagnosisCount, waitingPartsCount] = await Promise.all([
-            this.prisma.incident.count({ where: { status: openStatuses } }),
             this.prisma.incident.count({
-                where: { status: openStatuses, priority: 'URGENT' },
+                where: { status: openStatuses, deletedAt: null },
             }),
-            this.prisma.incident.count({ where: { status: 'DIAGNOSIS' } }),
-            this.prisma.incident.count({ where: { status: 'WAITING_PARTS' } }),
+            this.prisma.incident.count({
+                where: {
+                    status: openStatuses,
+                    priority: 'URGENT',
+                    deletedAt: null,
+                },
+            }),
+            this.prisma.incident.count({
+                where: { status: 'DIAGNOSIS', deletedAt: null },
+            }),
+            this.prisma.incident.count({
+                where: { status: 'WAITING_PARTS', deletedAt: null },
+            }),
         ]);
         return { openCount, urgentOpenCount, diagnosisCount, waitingPartsCount };
     }
     async create(dto, reporter) {
-        const equipment = await this.prisma.equipment.findUnique({
-            where: { id: dto.equipmentId },
+        const equipment = await this.prisma.equipment.findFirst({
+            where: { id: dto.equipmentId, deletedAt: null },
             select: { id: true, administrativeStatus: true },
         });
         if (!equipment) {
@@ -176,9 +194,10 @@ let IncidentsService = class IncidentsService {
                 });
                 await this.notifications.publish(transaction, audit.id, [reporter.id], {
                     title: `Nouvel incident · ${incident.reference}`,
-                    message: `${incident.equipment.code} · ${incident.problemType}`,
+                    message: `Un nouvel incident a été signalé pour l’appareil « ${incident.equipment.name} » (code : ${incident.equipment.code}).`,
                     entityType: 'INCIDENT',
                     entityId: incident.id,
+                    personalizeRecipient: true,
                 });
                 return incident;
             });
@@ -192,8 +211,8 @@ let IncidentsService = class IncidentsService {
         }
     }
     async getById(id) {
-        const incident = await this.prisma.incident.findUnique({
-            where: { id },
+        const incident = await this.prisma.incident.findFirst({
+            where: { id, deletedAt: null },
             select: INCIDENT_DETAIL_SELECT,
         });
         if (!incident) {
@@ -213,8 +232,8 @@ let IncidentsService = class IncidentsService {
         return { ...incident, history };
     }
     async updateStatus(id, dto, actor) {
-        const current = await this.prisma.incident.findUnique({
-            where: { id },
+        const current = await this.prisma.incident.findFirst({
+            where: { id, deletedAt: null },
             select: {
                 id: true,
                 equipmentId: true,
@@ -237,14 +256,14 @@ let IncidentsService = class IncidentsService {
         }
         return this.prisma.$transaction(async (transaction) => {
             const updated = await transaction.incident.updateMany({
-                where: { id, status: current.status },
+                where: { id, status: current.status, deletedAt: null },
                 data: { status: dto.status },
             });
             if (updated.count !== 1) {
                 throw new ConflictException('L’incident a été modifié par une autre requête. Rechargez la fiche.');
             }
-            const incident = await transaction.incident.findUnique({
-                where: { id },
+            const incident = await transaction.incident.findFirst({
+                where: { id, deletedAt: null },
                 select: INCIDENT_LIST_SELECT,
             });
             if (!incident) {
@@ -277,8 +296,8 @@ let IncidentsService = class IncidentsService {
     }
     async assignTechnician(id, dto, actor) {
         const [incident, technician] = await Promise.all([
-            this.prisma.incident.findUnique({
-                where: { id },
+            this.prisma.incident.findFirst({
+                where: { id, deletedAt: null },
                 select: {
                     id: true,
                     reference: true,
@@ -292,6 +311,7 @@ let IncidentsService = class IncidentsService {
                 where: {
                     id: dto.technicianId,
                     active: true,
+                    deletedAt: null,
                     role: { name: 'TECHNICIEN' },
                 },
                 select: { id: true },
@@ -308,14 +328,14 @@ let IncidentsService = class IncidentsService {
         }
         return this.prisma.$transaction(async (transaction) => {
             const updated = await transaction.incident.updateMany({
-                where: { id, technicianId: incident.technicianId },
+                where: { id, technicianId: incident.technicianId, deletedAt: null },
                 data: { technicianId: technician.id },
             });
             if (updated.count !== 1) {
                 throw new ConflictException('L’incident a été modifié par une autre requête. Rechargez la fiche.');
             }
-            const result = await transaction.incident.findUnique({
-                where: { id },
+            const result = await transaction.incident.findFirst({
+                where: { id, deletedAt: null },
                 select: INCIDENT_LIST_SELECT,
             });
             if (!result) {

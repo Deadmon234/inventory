@@ -8,7 +8,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 import { Transform, Type } from 'class-transformer';
-import { IsEmail, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, } from 'class-validator';
+import { IsEmail, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, } from 'class-validator';
 import { APP_ROLES } from '../auth/auth.types.js';
 export class ListUsersDto {
     page = 1;
@@ -45,7 +45,6 @@ __decorate([
 ], ListUsersDto.prototype, "role", void 0);
 export class CreateUserDto {
     email;
-    password;
     role;
 }
 __decorate([
@@ -54,12 +53,6 @@ __decorate([
     MaxLength(255),
     __metadata("design:type", String)
 ], CreateUserDto.prototype, "email", void 0);
-__decorate([
-    IsString(),
-    MinLength(12),
-    MaxLength(128),
-    __metadata("design:type", String)
-], CreateUserDto.prototype, "password", void 0);
 __decorate([
     IsIn(APP_ROLES),
     __metadata("design:type", Object)

@@ -8,7 +8,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsDateString, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsDateString, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested, ValidateIf, } from 'class-validator';
 export const EQUIPMENT_OPERATING_STATUSES = [
     'FUNCTIONAL',
     'DEFECTIVE',
@@ -32,7 +32,7 @@ class EquipmentOptionalFieldsDto {
     serialNumber;
     description;
     acquisitionDate;
-    supplier;
+    owner;
     acquisitionPrice;
     warrantyMonths;
     operatingStatus;
@@ -74,7 +74,7 @@ __decorate([
     IsString(),
     MaxLength(255),
     __metadata("design:type", Object)
-], EquipmentOptionalFieldsDto.prototype, "supplier", void 0);
+], EquipmentOptionalFieldsDto.prototype, "owner", void 0);
 __decorate([
     IsOptional(),
     Type(() => Number),
@@ -111,17 +111,9 @@ __decorate([
     __metadata("design:type", Object)
 ], EquipmentOptionalFieldsDto.prototype, "comment", void 0);
 export class CreateEquipmentDto extends EquipmentOptionalFieldsDto {
-    code;
     name;
     categoryId;
 }
-__decorate([
-    Transform(({ value }) => typeof value === 'string' ? value.trim() : value),
-    IsString(),
-    IsNotEmpty(),
-    MaxLength(50),
-    __metadata("design:type", String)
-], CreateEquipmentDto.prototype, "code", void 0);
 __decorate([
     Transform(({ value }) => typeof value === 'string' ? value.trim() : value),
     IsString(),
@@ -159,6 +151,34 @@ __decorate([
     IsUUID(),
     __metadata("design:type", String)
 ], UpdateEquipmentDto.prototype, "categoryId", void 0);
+export class EquipmentCharacteristicDto {
+    name;
+    value;
+}
+__decorate([
+    Transform(({ value }) => typeof value === 'string' ? value.trim() : value),
+    IsString(),
+    IsNotEmpty(),
+    MaxLength(100),
+    __metadata("design:type", String)
+], EquipmentCharacteristicDto.prototype, "name", void 0);
+__decorate([
+    Transform(({ value }) => typeof value === 'string' ? value.trim() : value),
+    IsString(),
+    IsNotEmpty(),
+    MaxLength(1000),
+    __metadata("design:type", String)
+], EquipmentCharacteristicDto.prototype, "value", void 0);
+export class UpdateEquipmentCharacteristicsDto {
+    characteristics;
+}
+__decorate([
+    IsArray(),
+    ArrayMaxSize(30),
+    ValidateNested({ each: true }),
+    Type(() => EquipmentCharacteristicDto),
+    __metadata("design:type", Array)
+], UpdateEquipmentCharacteristicsDto.prototype, "characteristics", void 0);
 export class ListEquipmentsDto {
     page = 1;
     pageSize = 20;

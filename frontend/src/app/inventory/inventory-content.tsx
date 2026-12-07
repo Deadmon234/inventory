@@ -17,17 +17,21 @@ import {
   requestApi,
   subscribeToSession,
 } from "@/lib/api";
+import { ModalDialog } from "@/components/modal-dialog";
 import { Icon } from "@/components/icon";
+import { TrashRowAction } from "@/components/trash-actions";
 import {
   EMPTY_EQUIPMENT_FORM,
   EquipmentFormDialog,
   EquipmentStatusDialog,
   toEquipmentFormValues,
+  type EquipmentCharacteristicInput,
   type EquipmentDetails,
   type EquipmentFormValues,
   type EquipmentOperatingStatus,
   type EquipmentReference,
 } from "./equipment-form-dialog";
+import { EquipmentCharacteristicsDialog } from "./equipment-characteristics-dialog";
 import { EquipmentDetailsDialog } from "./equipment-details-dialog";
 
 type OperatingStatus = EquipmentOperatingStatus;
@@ -47,6 +51,7 @@ type Equipment = {
   category: { id: string; name: string };
   location: { id: string; name: string } | null;
   hasActiveAssignment: boolean;
+  hasCharacteristics: boolean;
 };
 
 type EquipmentPage = {
@@ -74,6 +79,8 @@ type EquipmentEditor =
   | { mode: "create" }
   | { mode: "edit"; equipment: EquipmentDetails };
 
+type EquipmentBulkAction = "archive" | "unarchive" | "trash";
+
 const pageSize = 5;
 const tabs: { label: InventoryTab; availability?: Availability }[] = [
   { label: "Tous" },
@@ -83,6 +90,7 @@ const tabs: { label: InventoryTab; availability?: Availability }[] = [
   { label: "Hors service", availability: "OUT_OF_SERVICE" },
 ];
 
+// Présente les statuts opérationnels et leur apparence dans les tableaux.
 const statusLabels: Record<OperatingStatus, string> = {
   FUNCTIONAL: "Disponible",
   DEFECTIVE: "Hors service",
@@ -90,6 +98,7 @@ const statusLabels: Record<OperatingStatus, string> = {
   OUT_OF_SERVICE: "Hors service",
 };
 
+// Associe chaque état opérationnel ou administratif à une couleur.
 const statusTones: Record<OperatingStatus | "ASSIGNED" | AdministrativeStatus, string> = {
   FUNCTIONAL: "green",
   DEFECTIVE: "red",
@@ -101,6 +110,7 @@ const statusTones: Record<OperatingStatus | "ASSIGNED" | AdministrativeStatus, s
   ARCHIVED: "neutral",
 };
 
+// Formate la date de dernière vérification ou indique son absence.
 function formatDate(value: string | null): string {
   if (!value) {
     return "Non renseignée";
@@ -111,6 +121,7 @@ function formatDate(value: string | null): string {
     : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date);
 }
 
+// Détermine le statut affiché en tenant compte de l’archivage et des affectations.
 function getEquipmentStatus(equipment: Equipment): {
   label: string;
   tone: string;
@@ -130,6 +141,7 @@ function getEquipmentStatus(equipment: Equipment): {
   };
 }
 
+// Conserve dans les formulaires une référence sélectionnée mais devenue inactive.
 function includeCurrentReference(
   options: EquipmentReference[],
   current: EquipmentReference | null,
@@ -140,6 +152,7 @@ function includeCurrentReference(
   return [...options, current];
 }
 
+// Charge l’inventaire et gère ses fiches, archives et actions groupées.
 export default function InventoryContent() {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -174,6 +187,13 @@ export default function InventoryContent() {
   const [loadingEditorId, setLoadingEditorId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<EquipmentDetails | null>(null);
   const [loadingDetailsId, setLoadingDetailsId] = useState<string | null>(null);
+  const [characteristicsTarget, setCharacteristicsTarget] =
+    useState<EquipmentDetails | null>(null);
+  const [loadingCharacteristicsId, setLoadingCharacteristicsId] =
+    useState<string | null>(null);
+  const [characteristicsError, setCharacteristicsError] =
+    useState<string | null>(null);
+  const [savingCharacteristics, setSavingCharacteristics] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Equipment | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archivingEquipment, setArchivingEquipment] = useState(false);
@@ -181,11 +201,37 @@ export default function InventoryContent() {
   const [unarchiveError, setUnarchiveError] = useState<string | null>(null);
   const [unarchivingEquipment, setUnarchivingEquipment] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [equipmentSelection, setEquipmentSelection] = useState<{
+    key: string;
+    ids: string[];
+  }>({ key: "", ids: [] });
+  const [bulkAction, setBulkAction] = useState<EquipmentBulkAction | "">("");
+  const [bulkConfirmAction, setBulkConfirmAction] =
+    useState<EquipmentBulkAction | null>(null);
+  const [bulkPending, setBulkPending] = useState(false);
+  // Dérive l’onglet et une clé de sélection liée aux filtres courants.
   const selectedTab = useMemo(
     () => tabs.find((tab) => tab.label === activeTab),
     [activeTab],
   );
+  const selectionKey = JSON.stringify({
+    activeTab,
+    categoryId,
+    locationId,
+    page,
+    query,
+    showArchived,
+  });
+  const selectedEquipmentIds =
+    equipmentSelection.key === selectionKey ? equipmentSelection.ids : [];
 
+  // N’applique la sélection qu’aux résultats affichés avec les filtres actuels.
+  function setSelectedEquipmentIds(ids: string[]) {
+    setEquipmentSelection({ key: selectionKey, ids });
+    setBulkAction("");
+  }
+
+  // Charge les compteurs et les options de filtre de l’inventaire.
   useEffect(() => {
     if (!token) {
       return;
@@ -224,6 +270,7 @@ export default function InventoryContent() {
     };
   }, [refreshVersion, token]);
 
+  // Récupère la page demandée avec la recherche, les filtres et l’état d’archive.
   useEffect(() => {
     if (!token) {
       return;
@@ -282,6 +329,7 @@ export default function InventoryContent() {
     token,
   ]);
 
+  // Réinitialise les critères et revient à la première page.
   function resetFilters() {
     setLoading(true);
     setError(null);
@@ -292,6 +340,7 @@ export default function InventoryContent() {
     setPage(1);
   }
 
+  // Bascule entre l’inventaire actif et les équipements archivés.
   function toggleArchivedView() {
     setShowArchived((current) => !current);
     setLoading(true);
@@ -305,6 +354,7 @@ export default function InventoryContent() {
     setPage(1);
   }
 
+  // Convertit les erreurs d’accès en déconnexion et les autres en message visible.
   function getRequestError(cause: unknown, fallback: string): string | null {
     if (cause instanceof ApiError && cause.status === 401) {
       clearSession();
@@ -313,12 +363,14 @@ export default function InventoryContent() {
     return cause instanceof Error ? cause.message : fallback;
   }
 
+  // Ouvre un formulaire vierge pour créer un équipement.
   function openCreateForm() {
     setEditorError(null);
     setNotice(null);
     setEditor({ mode: "create" });
   }
 
+  // Charge les détails complets requis par le formulaire de modification.
   async function openEditForm(equipment: Equipment) {
     if (loadingEditorId) return;
     setLoadingEditorId(equipment.id);
@@ -344,6 +396,7 @@ export default function InventoryContent() {
     }
   }
 
+  // Récupère la fiche complète avant d’ouvrir son panneau de consultation.
   async function openDetailsForm(equipment: Equipment) {
     if (loadingDetailsId) return;
     setLoadingDetailsId(equipment.id);
@@ -367,6 +420,65 @@ export default function InventoryContent() {
     }
   }
 
+  // Charge la fiche complète avant d’ouvrir l’éditeur des caractéristiques.
+  async function openCharacteristicsForm(equipment: Equipment) {
+    if (loadingCharacteristicsId) return;
+    setLoadingCharacteristicsId(equipment.id);
+    setCharacteristicsError(null);
+    setError(null);
+    try {
+      const details = await requestApi<EquipmentDetails>(
+        `/api/equipments/${equipment.id}`,
+      );
+      if (!details) {
+        throw new Error("L’API n’a pas renvoyé la fiche de l’équipement.");
+      }
+      setCharacteristicsTarget(details);
+    } catch (cause: unknown) {
+      const message = getRequestError(
+        cause,
+        "Impossible de charger les caractéristiques de l’équipement.",
+      );
+      if (message) setError(message);
+    } finally {
+      setLoadingCharacteristicsId(null);
+    }
+  }
+
+  // Remplace les caractéristiques puis actualise l’indicateur de l’inventaire.
+  async function saveCharacteristics(
+    characteristics: EquipmentCharacteristicInput[],
+  ) {
+    if (!characteristicsTarget || !canManageEquipment) return;
+    setSavingCharacteristics(true);
+    setCharacteristicsError(null);
+    try {
+      const saved = await requestApi<EquipmentDetails>(
+        `/api/equipments/${characteristicsTarget.id}/characteristics`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ characteristics }),
+        },
+      );
+      if (!saved) {
+        throw new Error("L’API n’a pas confirmé l’enregistrement.");
+      }
+      setCharacteristicsTarget(null);
+      setNotice("Caractéristiques de l’équipement enregistrées.");
+      setLoading(true);
+      setRefreshVersion((version) => version + 1);
+    } catch (cause: unknown) {
+      const message = getRequestError(
+        cause,
+        "Impossible d’enregistrer les caractéristiques.",
+      );
+      if (message) setCharacteristicsError(message);
+    } finally {
+      setSavingCharacteristics(false);
+    }
+  }
+
+  // Valide et normalise les valeurs avant de créer ou modifier l’équipement.
   async function saveEquipment(values: EquipmentFormValues) {
     if (!editor || !canManageEquipment) return;
     setSavingEquipment(true);
@@ -389,8 +501,9 @@ export default function InventoryContent() {
       return;
     }
 
+    const editing = editor.mode === "edit";
     const payload = {
-      code: values.code.trim(),
+      ...(editing ? { code: values.code.trim() } : {}),
       name: values.name.trim(),
       categoryId: values.categoryId,
       brand: values.brand.trim() || null,
@@ -398,7 +511,7 @@ export default function InventoryContent() {
       serialNumber: values.serialNumber.trim() || null,
       description: values.description.trim() || null,
       acquisitionDate: values.acquisitionDate || null,
-      supplier: values.supplier.trim() || null,
+      owner: values.owner.trim() || null,
       acquisitionPrice,
       warrantyMonths,
       operatingStatus: values.operatingStatus,
@@ -406,7 +519,6 @@ export default function InventoryContent() {
       locationId: values.locationId || null,
       comment: values.comment.trim() || null,
     };
-    const editing = editor.mode === "edit";
     const path = editing
       ? `/api/equipments/${editor.equipment.id}`
       : "/api/equipments";
@@ -441,6 +553,7 @@ export default function InventoryContent() {
     }
   }
 
+  // Archive un équipement sans effacer son historique métier.
   async function archiveEquipment() {
     if (!archiveTarget) return;
     setArchivingEquipment(true);
@@ -469,6 +582,7 @@ export default function InventoryContent() {
     }
   }
 
+  // Rétablit un équipement archivé dans l’inventaire actif.
   async function unarchiveEquipment() {
     if (!unarchiveTarget) return;
     setUnarchivingEquipment(true);
@@ -497,8 +611,75 @@ export default function InventoryContent() {
     }
   }
 
+  // Traite les actions groupées et conserve les erreurs par équipement.
+  async function confirmBulkAction() {
+    if (!bulkConfirmAction || selectedEquipment.length === 0) return;
+    const action = bulkConfirmAction;
+    const actionLabel =
+      action === "archive"
+        ? "archivé"
+        : action === "unarchive"
+          ? "restauré"
+          : "placé";
+    setBulkPending(true);
+    setError(null);
+    setNotice(null);
+
+    const failed: { id: string; label: string; message: string }[] = [];
+    let succeededCount = 0;
+    for (const equipment of selectedEquipment) {
+      try {
+        const result = await requestApi<EquipmentDetails>(
+          action === "trash"
+            ? `/api/trash/EQUIPMENT/${equipment.id}`
+            : `/api/equipments/${equipment.id}/${action}`,
+          { method: action === "trash" ? "DELETE" : "POST" },
+        );
+        if (!result) {
+          throw new Error("L’API n’a pas confirmé l’opération.");
+        }
+        succeededCount += 1;
+      } catch (cause: unknown) {
+        const message = getRequestError(cause, "L’opération a échoué.");
+        failed.push({
+          id: equipment.id,
+          label: equipment.name,
+          message: message ?? "Session expirée. Reconnectez-vous.",
+        });
+      }
+    }
+
+    if (succeededCount > 0) {
+      setNotice(
+        `${succeededCount} équipement${succeededCount > 1 ? "s" : ""} ${actionLabel}${succeededCount > 1 ? "s" : ""}${action === "trash" ? " dans la corbeille" : ""}.`,
+      );
+      setEquipmentPage(null);
+      setLoading(true);
+      setRefreshVersion((version) => version + 1);
+    }
+    setSelectedEquipmentIds(failed.map(({ id }) => id));
+    if (failed.length > 0) {
+      setError(
+        `Échec pour ${failed.length} équipement${failed.length > 1 ? "s" : ""} : ${failed
+          .map(({ label, message }) => `${label} (${message})`)
+          .join("; ")}`,
+      );
+    }
+    setBulkConfirmAction(null);
+    setBulkAction("");
+    setBulkPending(false);
+  }
+
+  // Prépare la pagination, les éléments sélectionnés et les références d’édition.
   const total = equipmentPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentItems = equipmentPage?.items ?? [];
+  const selectedEquipment = currentItems.filter((item) =>
+    selectedEquipmentIds.includes(item.id),
+  );
+  const allCurrentItemsSelected =
+    currentItems.length > 0 &&
+    currentItems.every((item) => selectedEquipmentIds.includes(item.id));
   const editedEquipment =
     editor?.mode === "edit" ? editor.equipment : null;
   const categoriesForEditor = includeCurrentReference(
@@ -515,6 +696,7 @@ export default function InventoryContent() {
   );
   const canManageListedEquipment = canManageEquipment;
 
+  // L’inventaire et ses fiches sont accessibles uniquement après connexion.
   if (!token) {
     return (
       <div className="dashboard-content inventory-page">
@@ -537,6 +719,7 @@ export default function InventoryContent() {
 
   return (
     <div className="dashboard-content inventory-page">
+      {/* Titre de la vue et bascule entre inventaire actif et archives. */}
       <section className="welcome-row inventory-welcome">
         <div>
           <div className="eyebrow">GESTION DU PATRIMOINE</div>
@@ -578,6 +761,7 @@ export default function InventoryContent() {
         </div>
       </section>
 
+      {/* Compteurs affichés uniquement dans la vue de l’inventaire actif. */}
       {!showArchived && <section className="inventory-stat-grid" aria-label="Résumé de l’inventaire">
         <article className="inventory-stat"><span className="inventory-stat-mark inventory-mark-total"><Icon name="box" size={17} /></span><div><span>Équipements au total</span><strong>{summary?.equipmentCount ?? "—"}</strong></div><small>statut actif</small></article>
         <article className="inventory-stat"><span className="inventory-stat-mark inventory-mark-available"><span /></span><div><span>Disponibles</span><strong>{summary?.availableCount ?? "—"}</strong></div><small>fonctionnels, non affectés</small></article>
@@ -585,6 +769,7 @@ export default function InventoryContent() {
         <article className="inventory-stat"><span className="inventory-stat-mark inventory-mark-attention"><Icon name="warning" size={17} /></span><div><span>À surveiller</span><strong>{summary ? summary.maintenanceCount + summary.outOfServiceCount : "—"}</strong></div><small>maintenance ou hors service</small></article>
       </section>}
 
+      {/* Recherche, filtres, sélection multiple et résultats paginés. */}
       <section className="panel inventory-panel" id="inventory-list">
         <div className="inventory-panel-heading">
           <div>
@@ -598,6 +783,7 @@ export default function InventoryContent() {
           <span className="inventory-demo-label inventory-api-label"><span className="demo-dot" />{showArchived ? "Archives" : "Données de l’API"}</span>
         </div>
 
+        {/* Les critères de recherche s’appliquent à l’inventaire ou aux archives. */}
         <div className="inventory-toolbar">
           <label className="inventory-search"><Icon name="search" size={17} /><span className="sr-only">Rechercher un équipement</span><input type="search" maxLength={100} value={query} onChange={(event) => { setLoading(true); setError(null); setQuery(event.target.value); setPage(1); }} placeholder={showArchived ? "Rechercher dans les archives…" : "Rechercher par nom, code, marque…"} /></label>
           <label className="inventory-select-wrap"><span className="sr-only">Filtrer par catégorie</span><select aria-label="Filtrer par catégorie" value={categoryId} onChange={(event) => { setLoading(true); setError(null); setCategoryId(event.target.value); setPage(1); }}><option value="">Toutes les catégories</option>{filters.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><Icon name="chevron" size={14} /></label>
@@ -605,6 +791,54 @@ export default function InventoryContent() {
           <button className="reset-filter-button" type="button" onClick={resetFilters} disabled={!query && !categoryId && !locationId && activeTab === "Tous"}><Icon name="filter" size={16} />Réinitialiser</button>
         </div>
 
+        {/* ADMIN peut appliquer une action à plusieurs équipements de la page. */}
+        {canManageListedEquipment && currentItems.length > 0 && (
+          <div className="inventory-bulk-actions">
+            <span aria-live="polite">
+              {selectedEquipment.length} équipement
+              {selectedEquipment.length === 1 ? "" : "s"} sélectionné
+              {selectedEquipment.length === 1 ? "" : "s"}
+            </span>
+            <label>
+              <span className="sr-only">Action à appliquer à la sélection</span>
+              <select
+                aria-label="Action à appliquer à la sélection"
+                value={bulkAction}
+                onChange={(event) =>
+                  setBulkAction(event.target.value as EquipmentBulkAction | "")
+                }
+              >
+                <option value="">Choisir une action</option>
+                <option value={showArchived ? "unarchive" : "archive"}>
+                  {showArchived ? "Désarchiver" : "Archiver"}
+                </option>
+                <option value="trash">Mettre à la corbeille</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="inventory-bulk-apply"
+              disabled={!bulkAction || selectedEquipment.length === 0}
+              onClick={() => {
+                setError(null);
+                setBulkConfirmAction(bulkAction || null);
+              }}
+            >
+              Appliquer à la sélection
+            </button>
+            {selectedEquipment.length > 0 && (
+              <button
+                type="button"
+                className="inventory-bulk-clear"
+                onClick={() => setSelectedEquipmentIds([])}
+              >
+                Effacer la sélection
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Les onglets de disponibilité ne concernent pas les équipements archivés. */}
         {!showArchived && (
           <div className="inventory-tabs" role="tablist" aria-label="Filtrer par statut">
             {tabs.map((tab) => (
@@ -622,10 +856,28 @@ export default function InventoryContent() {
 
         {notice && <p className="inventory-success" role="status">{notice}</p>}
         {error && <div className="inventory-error" role="alert">{error}</div>}
+        {/* Le tableau fournit consultation, sélection et actions par équipement. */}
         <div className="table-scroll">
           <table className={`equipment-table inventory-table${canManageListedEquipment ? " inventory-admin-table" : ""}`}>
             <thead>
               <tr>
+                {canManageListedEquipment && (
+                  <th scope="col" className="inventory-selection-column">
+                    <input
+                      type="checkbox"
+                      aria-label="Sélectionner tous les équipements de cette page"
+                      checked={allCurrentItemsSelected}
+                      disabled={loading || bulkPending}
+                      onChange={(event) =>
+                        setSelectedEquipmentIds(
+                          event.target.checked
+                            ? currentItems.map((item) => item.id)
+                            : [],
+                        )
+                      }
+                    />
+                  </th>
+                )}
                 <th scope="col">ÉQUIPEMENT</th>
                 <th scope="col">EMPLACEMENT</th>
                 <th scope="col">STATUT</th>
@@ -638,8 +890,73 @@ export default function InventoryContent() {
               {equipmentPage?.items.map((item) => {
                 const status = getEquipmentStatus(item);
                 return (
-                  <tr key={item.id}>
-                    <td><div className="equipment-name-cell"><div className="equipment-avatar avatar-mint">{item.brand?.slice(0, 2).toUpperCase() ?? "EQ"}</div><div className="equipment-copy"><strong>{item.name}</strong><span>{[item.brand, item.category.name].filter(Boolean).join(" · ")}</span></div></div></td>
+                  <tr
+                    key={item.id}
+                    className={
+                      selectedEquipmentIds.includes(item.id)
+                        ? "inventory-selected-row"
+                        : undefined
+                    }
+                  >
+                    {canManageListedEquipment && (
+                      <td className="inventory-selection-column">
+                        <input
+                          type="checkbox"
+                          aria-label={`Sélectionner ${item.name}`}
+                          checked={selectedEquipmentIds.includes(item.id)}
+                          disabled={loading || bulkPending}
+                          onChange={(event) =>
+                            setSelectedEquipmentIds(
+                              event.target.checked
+                                ? [...selectedEquipmentIds, item.id]
+                                : selectedEquipmentIds.filter(
+                                    (id) => id !== item.id,
+                                  ),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
+                    <td>
+                      <div className="equipment-name-cell">
+                        <div className="equipment-avatar avatar-mint">
+                          {item.brand?.slice(0, 2).toUpperCase() ?? "EQ"}
+                        </div>
+                        <div className="equipment-copy">
+                          <strong>{item.name}</strong>
+                          <span>
+                            {[item.brand, item.category.name]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <div className="equipment-characteristics-line">
+                            <span
+                              className={`equipment-characteristics-status${item.hasCharacteristics ? " is-complete" : " is-pending"}`}
+                            >
+                              {item.hasCharacteristics
+                                ? "Caractéristiques ajoutées"
+                                : "À compléter"}
+                            </span>
+                            {canManageEquipment && !showArchived && (
+                              <button
+                                className="equipment-characteristics-action"
+                                disabled={loadingCharacteristicsId !== null}
+                                onClick={() =>
+                                  void openCharacteristicsForm(item)
+                                }
+                                type="button"
+                              >
+                                {loadingCharacteristicsId === item.id
+                                  ? "Chargement…"
+                                  : item.hasCharacteristics
+                                    ? "Modifier"
+                                    : "Ajouter"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
                     <td><span className="location-cell"><Icon name="pin" size={14} />{item.location?.name ?? "Non renseigné"}</span></td>
                     <td><span className={`status-pill status-${status.tone}`}><i />{status.label}</span></td>
                     <td className="inventory-last-checked">{formatDate(item.lastVerifiedAt)}</td>
@@ -698,15 +1015,32 @@ export default function InventoryContent() {
                               </button>
                             </>
                           ))}
+                        {canManageEquipment && (
+                          <TrashRowAction
+                            type="EQUIPMENT"
+                            id={item.id}
+                            onComplete={() => {
+                              setSelectedEquipmentIds(
+                                selectedEquipmentIds.filter(
+                                  (id) => id !== item.id,
+                                ),
+                              );
+                              setNotice("Équipement placé dans la corbeille.");
+                              setEquipmentPage(null);
+                              setLoading(true);
+                              setRefreshVersion((version) => version + 1);
+                            }}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>
                 );
               })}
               {!loading && equipmentPage?.items.length === 0 && (
-                <tr><td className="inventory-empty" colSpan={6}>{total === 0 ? (showArchived ? "Aucun équipement archivé." : "Aucun équipement actif n’est enregistré.") : "Aucun équipement ne correspond à ces filtres."}{total > 0 && <button type="button" onClick={resetFilters}>Effacer les filtres</button>}</td></tr>
+                <tr><td className="inventory-empty" colSpan={canManageListedEquipment ? 7 : 6}>{total === 0 ? (showArchived ? "Aucun équipement archivé." : "Aucun équipement actif n’est enregistré.") : "Aucun équipement ne correspond à ces filtres."}{total > 0 && <button type="button" onClick={resetFilters}>Effacer les filtres</button>}</td></tr>
               )}
-              {loading && <tr><td className="inventory-empty" colSpan={6} role="status">Chargement des équipements…</td></tr>}
+              {loading && <tr><td className="inventory-empty" colSpan={canManageListedEquipment ? 7 : 6} role="status">Chargement des équipements…</td></tr>}
             </tbody>
           </table>
         </div>
@@ -716,10 +1050,26 @@ export default function InventoryContent() {
           <div className="pagination-actions"><button type="button" onClick={() => { setLoading(true); setPage((value) => Math.max(1, value - 1)); }} disabled={page === 1 || loading}>Précédent</button><span>{page} / {pageCount}</span><button type="button" onClick={() => { setLoading(true); setPage((value) => Math.min(pageCount, value + 1)); }} disabled={page >= pageCount || loading}>Suivant</button></div>
         </div>
       </section>
+      {/* Modales de fiche, d’édition, d’état administratif et d’action groupée. */}
       {detailTarget && (
         <EquipmentDetailsDialog
           equipment={detailTarget}
           onClose={() => setDetailTarget(null)}
+        />
+      )}
+      {canManageEquipment && characteristicsTarget && (
+        <EquipmentCharacteristicsDialog
+          characteristics={characteristicsTarget.characteristics}
+          equipment={characteristicsTarget}
+          error={characteristicsError}
+          onClose={() => {
+            if (!savingCharacteristics) {
+              setCharacteristicsTarget(null);
+              setCharacteristicsError(null);
+            }
+          }}
+          onSubmit={saveCharacteristics}
+          pending={savingCharacteristics}
         />
       )}
       {canManageEquipment && editor && (
@@ -778,6 +1128,52 @@ export default function InventoryContent() {
           onConfirm={unarchiveEquipment}
           pending={unarchivingEquipment}
         />
+      )}
+      {canManageEquipment && bulkConfirmAction && (
+        <ModalDialog
+          labelledBy="inventory-bulk-confirm-title"
+          className="inventory-dialog inventory-confirm-dialog"
+          onClose={() => {
+            if (!bulkPending) setBulkConfirmAction(null);
+          }}
+        >
+          <div className="inventory-confirm-content">
+            <div className="inventory-confirm-mark">!</div>
+            <h2 id="inventory-bulk-confirm-title">
+              {bulkConfirmAction === "archive"
+                ? "Archiver la sélection ?"
+                : bulkConfirmAction === "unarchive"
+                  ? "Désarchiver la sélection ?"
+                  : "Mettre la sélection à la corbeille ?"}
+            </h2>
+            <p>
+              Cette action concerne {selectedEquipment.length} équipement
+              {selectedEquipment.length === 1 ? "" : "s"} de la page actuelle.
+            </p>
+            <footer className="inventory-dialog-footer">
+              <button
+                type="button"
+                className="inventory-dialog-cancel"
+                disabled={bulkPending}
+                onClick={() => setBulkConfirmAction(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className={
+                  bulkConfirmAction !== "unarchive"
+                    ? "inventory-danger-button"
+                    : "inventory-confirm-button"
+                }
+                disabled={bulkPending || selectedEquipment.length === 0}
+                onClick={() => void confirmBulkAction()}
+              >
+                {bulkPending ? "Traitement…" : "Confirmer"}
+              </button>
+            </footer>
+          </div>
+        </ModalDialog>
       )}
     </div>
   );

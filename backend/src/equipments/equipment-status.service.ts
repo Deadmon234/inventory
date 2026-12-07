@@ -18,16 +18,22 @@ export class EquipmentStatusService {
   ): Promise<void> {
     const equipment = await transaction.equipment.findUnique({
       where: { id: equipmentId },
-      select: { operatingStatus: true },
+      select: { operatingStatus: true, deletedAt: true },
     });
-    if (!equipment) throw new NotFoundException('Équipement introuvable.');
+    if (!equipment || equipment.deletedAt) {
+      throw new NotFoundException('Équipement introuvable.');
+    }
 
     const [activeMaintenance, openIncidents] = await Promise.all([
       transaction.maintenanceRecord.count({
-        where: { equipmentId, status: 'IN_PROGRESS' },
+        where: { equipmentId, status: 'IN_PROGRESS', deletedAt: null },
       }),
       transaction.incident.count({
-        where: { equipmentId, status: { in: ['NEW', 'DIAGNOSIS', 'WAITING_PARTS'] } },
+        where: {
+          equipmentId,
+          status: { in: ['NEW', 'DIAGNOSIS', 'WAITING_PARTS'] },
+          deletedAt: null,
+        },
       }),
     ]);
 

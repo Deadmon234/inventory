@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
-import { PrismaService } from './../src/prisma/prisma.service.js';
+import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -274,13 +274,13 @@ describe('AppController (e2e)', () => {
         .post('/api/equipments')
         .set(auth)
         .send({
-          code: `E2E-${suffix.slice(0, 12)}`,
           name: 'Workflow equipment',
           categoryId,
           departmentId,
           locationId,
         })
         .expect(201);
+      expect(equipmentResponse.body.code).toMatch(/^PEEX-\d{5,}$/);
       equipmentId = equipmentResponse.body.id as string;
       entityIds.push(equipmentId);
 

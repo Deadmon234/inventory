@@ -8,7 +8,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsOptional, IsString, IsUUID, MaxLength, MinLength, } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf, } from 'class-validator';
 const trim = ({ value }) => typeof value === 'string' ? value.trim() : value;
 export class CreateCategoryDto {
     code;
@@ -92,6 +92,7 @@ __decorate([
     __metadata("design:type", String)
 ], CreateLocationDto.prototype, "parentId", void 0);
 export class CreateEmployeeDto {
+    type;
     matricule;
     firstname;
     lastname;
@@ -100,6 +101,11 @@ export class CreateEmployeeDto {
     departmentId;
     position;
 }
+__decorate([
+    ValidateIf((_, value) => value !== undefined),
+    IsIn(['EMPLOYEE', 'STAGIAIRE']),
+    __metadata("design:type", String)
+], CreateEmployeeDto.prototype, "type", void 0);
 __decorate([
     Transform(trim),
     IsString(),
@@ -122,11 +128,10 @@ __decorate([
     __metadata("design:type", String)
 ], CreateEmployeeDto.prototype, "lastname", void 0);
 __decorate([
-    IsOptional(),
     Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value),
     IsEmail(),
     MaxLength(255),
-    __metadata("design:type", Object)
+    __metadata("design:type", String)
 ], CreateEmployeeDto.prototype, "email", void 0);
 __decorate([
     IsOptional(),
@@ -186,6 +191,7 @@ __decorate([
     __metadata("design:type", Object)
 ], UpdateLocationDto.prototype, "parentId", void 0);
 export class UpdateEmployeeDto {
+    type;
     matricule;
     firstname;
     lastname;
@@ -194,6 +200,11 @@ export class UpdateEmployeeDto {
     departmentId;
     position;
 }
+__decorate([
+    ValidateIf((_, value) => value !== undefined),
+    IsIn(['EMPLOYEE', 'STAGIAIRE']),
+    __metadata("design:type", String)
+], UpdateEmployeeDto.prototype, "type", void 0);
 __decorate([
     IsOptional(),
     Transform(trim),

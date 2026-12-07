@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateEquipmentDto, ListEquipmentsDto, UpdateEquipmentDto } from './equipments.dto.js';
+import type { CreateEquipmentDto, ListEquipmentsDto, UpdateEquipmentCharacteristicsDto, UpdateEquipmentDto } from './equipments.dto.js';
 export declare class EquipmentsService {
     private readonly prisma;
     constructor(prisma: PrismaService);
@@ -24,15 +24,20 @@ export declare class EquipmentsService {
         model: string | null;
         serialNumber: string | null;
         acquisitionDate: Date | null;
-        supplier: string | null;
+        owner: string | null;
         acquisitionPrice: Prisma.Decimal | null;
         warrantyMonths: number | null;
         operatingStatus: string;
         departmentId: string | null;
         locationId: string | null;
         comment: string | null;
-        code: string;
         categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
         administrativeStatus: string;
         lastVerifiedAt: Date | null;
     }>;
@@ -56,15 +61,20 @@ export declare class EquipmentsService {
         model: string | null;
         serialNumber: string | null;
         acquisitionDate: Date | null;
-        supplier: string | null;
+        owner: string | null;
         acquisitionPrice: Prisma.Decimal | null;
         warrantyMonths: number | null;
         operatingStatus: string;
         departmentId: string | null;
         locationId: string | null;
         comment: string | null;
-        code: string;
         categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
         administrativeStatus: string;
         lastVerifiedAt: Date | null;
     }>;
@@ -88,15 +98,20 @@ export declare class EquipmentsService {
         model: string | null;
         serialNumber: string | null;
         acquisitionDate: Date | null;
-        supplier: string | null;
+        owner: string | null;
         acquisitionPrice: Prisma.Decimal | null;
         warrantyMonths: number | null;
         operatingStatus: string;
         departmentId: string | null;
         locationId: string | null;
         comment: string | null;
-        code: string;
         categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
         administrativeStatus: string;
         lastVerifiedAt: Date | null;
     }>;
@@ -120,15 +135,57 @@ export declare class EquipmentsService {
         model: string | null;
         serialNumber: string | null;
         acquisitionDate: Date | null;
-        supplier: string | null;
+        owner: string | null;
         acquisitionPrice: Prisma.Decimal | null;
         warrantyMonths: number | null;
         operatingStatus: string;
         departmentId: string | null;
         locationId: string | null;
         comment: string | null;
-        code: string;
         categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
+        administrativeStatus: string;
+        lastVerifiedAt: Date | null;
+    }>;
+    updateCharacteristics(id: string, dto: UpdateEquipmentCharacteristicsDto): Promise<{
+        department: {
+            name: string;
+            id: string;
+        } | null;
+        category: {
+            name: string;
+            id: string;
+        };
+        location: {
+            name: string;
+            id: string;
+        } | null;
+        name: string;
+        id: string;
+        description: string | null;
+        brand: string | null;
+        model: string | null;
+        serialNumber: string | null;
+        acquisitionDate: Date | null;
+        owner: string | null;
+        acquisitionPrice: Prisma.Decimal | null;
+        warrantyMonths: number | null;
+        operatingStatus: string;
+        departmentId: string | null;
+        locationId: string | null;
+        comment: string | null;
+        categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
         administrativeStatus: string;
         lastVerifiedAt: Date | null;
     }>;
@@ -152,15 +209,20 @@ export declare class EquipmentsService {
         model: string | null;
         serialNumber: string | null;
         acquisitionDate: Date | null;
-        supplier: string | null;
+        owner: string | null;
         acquisitionPrice: Prisma.Decimal | null;
         warrantyMonths: number | null;
         operatingStatus: string;
         departmentId: string | null;
         locationId: string | null;
         comment: string | null;
-        code: string;
         categoryId: string;
+        code: string;
+        characteristics: {
+            name: string;
+            id: string;
+            value: string;
+        }[];
         administrativeStatus: string;
         lastVerifiedAt: Date | null;
     }>;
@@ -174,6 +236,7 @@ export declare class EquipmentsService {
             operatingStatus: string;
             administrativeStatus: string;
             lastVerifiedAt: Date | null;
+            hasCharacteristics: boolean;
             category: {
                 name: string;
                 id: string;

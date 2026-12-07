@@ -66,6 +66,7 @@ export declare class ReportsService {
             }[];
             averageResolutionHours: number | null;
             topEquipments: {
+                id: string;
                 code: string;
                 name: string;
                 count: number;

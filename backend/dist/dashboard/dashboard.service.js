@@ -20,45 +20,54 @@ let DashboardService = class DashboardService {
     async getSummary(userId) {
         await this.notifications.ensureOverdueReminders();
         const [equipmentCount, availableCount, assignedCount, maintenanceCount, defectiveCount, openIncidentCount, overdueMaintenanceCount, unreadNotificationCount, recentEquipments, recentAssignments, recentIncidents, recentMaintenance,] = await Promise.all([
-            this.prisma.equipment.count({ where: { administrativeStatus: 'ACTIVE' } }),
+            this.prisma.equipment.count({
+                where: { administrativeStatus: 'ACTIVE', deletedAt: null },
+            }),
             this.prisma.equipment.count({
                 where: {
                     administrativeStatus: 'ACTIVE',
                     operatingStatus: 'FUNCTIONAL',
+                    deletedAt: null,
                     assignments: {
-                        none: { status: 'ACTIVE', returnedAt: null },
+                        none: { status: 'ACTIVE', returnedAt: null, deletedAt: null },
                     },
                 },
             }),
             this.prisma.assignment.count({
-                where: { status: 'ACTIVE', returnedAt: null },
+                where: { status: 'ACTIVE', returnedAt: null, deletedAt: null },
             }),
             this.prisma.equipment.count({
                 where: {
                     administrativeStatus: 'ACTIVE',
                     operatingStatus: 'MAINTENANCE',
+                    deletedAt: null,
                 },
             }),
             this.prisma.equipment.count({
                 where: {
                     administrativeStatus: 'ACTIVE',
                     operatingStatus: { in: ['DEFECTIVE', 'OUT_OF_SERVICE'] },
+                    deletedAt: null,
                 },
             }),
             this.prisma.incident.count({
-                where: { status: { notIn: ['RESOLVED', 'CLOSED'] } },
+                where: {
+                    status: { notIn: ['RESOLVED', 'CLOSED'] },
+                    deletedAt: null,
+                },
             }),
             this.prisma.maintenanceRecord.count({
                 where: {
                     status: 'PLANNED',
                     plannedAt: { lt: new Date() },
+                    deletedAt: null,
                 },
             }),
             this.prisma.notification.count({
                 where: { userId, readAt: null },
             }),
             this.prisma.equipment.findMany({
-                where: { administrativeStatus: 'ACTIVE' },
+                where: { administrativeStatus: 'ACTIVE', deletedAt: null },
                 take: 4,
                 orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
                 select: {
@@ -72,13 +81,18 @@ let DashboardService = class DashboardService {
                     category: { select: { name: true } },
                     location: { select: { name: true } },
                     assignments: {
-                        where: { status: 'ACTIVE', returnedAt: null },
+                        where: {
+                            status: 'ACTIVE',
+                            returnedAt: null,
+                            deletedAt: null,
+                        },
                         take: 1,
                         select: { id: true },
                     },
                 },
             }),
             this.prisma.assignment.findMany({
+                where: { deletedAt: null },
                 take: 4,
                 orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
                 select: {
@@ -91,6 +105,7 @@ let DashboardService = class DashboardService {
                 },
             }),
             this.prisma.incident.findMany({
+                where: { deletedAt: null },
                 take: 4,
                 orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
                 select: {
@@ -102,6 +117,7 @@ let DashboardService = class DashboardService {
                 },
             }),
             this.prisma.maintenanceRecord.findMany({
+                where: { deletedAt: null },
                 take: 4,
                 orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
                 select: {

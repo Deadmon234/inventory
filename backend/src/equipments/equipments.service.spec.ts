@@ -10,10 +10,12 @@ describe('EquipmentsService', () => {
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
     auditLog: { create: vi.fn() },
+    $queryRaw: vi.fn(),
     category: { findMany: vi.fn(), findFirst: vi.fn() },
     department: { findMany: vi.fn(), findFirst: vi.fn() },
     location: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -43,6 +45,7 @@ describe('EquipmentsService', () => {
         operatingStatus: 'FUNCTIONAL',
         administrativeStatus: 'ACTIVE',
         lastVerifiedAt: null,
+        characteristics: [],
         category: { id: 'category-id', name: 'Ordinateur portable' },
         location: null,
         assignments: [{ id: 'assignment-id' }],
@@ -63,6 +66,7 @@ describe('EquipmentsService', () => {
           operatingStatus: 'FUNCTIONAL',
           administrativeStatus: 'ACTIVE',
           lastVerifiedAt: null,
+          hasCharacteristics: false,
           category: { id: 'category-id', name: 'Ordinateur portable' },
           location: null,
           hasActiveAssignment: true,
@@ -105,7 +109,14 @@ describe('EquipmentsService', () => {
         where: {
           administrativeStatus: 'ACTIVE',
           operatingStatus: 'FUNCTIONAL',
-          assignments: { none: { status: 'ACTIVE', returnedAt: null } },
+          deletedAt: null,
+          assignments: {
+            none: {
+              status: 'ACTIVE',
+              returnedAt: null,
+              deletedAt: null,
+            },
+          },
         },
       }),
     );
@@ -144,39 +155,49 @@ describe('EquipmentsService', () => {
       where: {
         administrativeStatus: 'ACTIVE',
         operatingStatus: 'FUNCTIONAL',
-        assignments: { none: { status: 'ACTIVE', returnedAt: null } },
+        deletedAt: null,
+        assignments: {
+          none: {
+            status: 'ACTIVE',
+            returnedAt: null,
+            deletedAt: null,
+          },
+        },
       },
     });
   });
 
   it('creates an equipment with normalized fields and a default operating status', async () => {
     prisma.category.findFirst.mockResolvedValue({ id: 'category-id' });
+    prisma.$queryRaw.mockResolvedValue([{ value: 482n }]);
     prisma.equipment.create.mockResolvedValue({
       id: 'equipment-id',
-      code: 'EQ-100',
+      code: 'PEEX-00482',
     });
 
     await expect(
       service.create({
-        code: ' EQ-100 ',
         name: ' Écran ',
         categoryId: 'category-id',
         brand: ' Dell ',
+        owner: ' PEEX ',
         acquisitionPrice: 125.5,
       }),
-    ).resolves.toEqual({ id: 'equipment-id', code: 'EQ-100' });
+    ).resolves.toEqual({ id: 'equipment-id', code: 'PEEX-00482' });
 
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
     expect(prisma.category.findFirst).toHaveBeenCalledWith({
-      where: { id: 'category-id', active: true },
+      where: { id: 'category-id', active: true, deletedAt: null },
       select: { id: true },
     });
     expect(prisma.equipment.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          code: 'EQ-100',
+          code: 'PEEX-00482',
           name: 'Écran',
           categoryId: 'category-id',
           brand: 'Dell',
+          owner: 'PEEX',
           operatingStatus: 'FUNCTIONAL',
         }),
       }),
@@ -184,7 +205,7 @@ describe('EquipmentsService', () => {
   });
 
   it('updates only supplied equipment fields', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
       operatingStatus: 'FUNCTIONAL',
@@ -207,8 +228,56 @@ describe('EquipmentsService', () => {
     );
   });
 
+  it('replaces equipment characteristics and returns the detailed record', async () => {
+    prisma.equipment.findFirst.mockResolvedValue({
+      id: 'equipment-id',
+      administrativeStatus: 'ACTIVE',
+    });
+    prisma.equipment.update.mockResolvedValue({
+      id: 'equipment-id',
+      characteristics: [{ id: 'characteristic-id', name: 'RAM', value: '16 Go' }],
+    });
+
+    await expect(
+      service.updateCharacteristics('equipment-id', {
+        characteristics: [{ name: ' RAM ', value: ' 16 Go ' }],
+      }),
+    ).resolves.toEqual({
+      id: 'equipment-id',
+      characteristics: [{ id: 'characteristic-id', name: 'RAM', value: '16 Go' }],
+    });
+    expect(prisma.equipment.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'equipment-id' },
+        data: {
+          characteristics: {
+            deleteMany: {},
+            create: [{ name: 'RAM', value: '16 Go' }],
+          },
+        },
+      }),
+    );
+  });
+
+  it('rejects duplicate characteristic names without writing them', async () => {
+    prisma.equipment.findFirst.mockResolvedValue({
+      id: 'equipment-id',
+      administrativeStatus: 'ACTIVE',
+    });
+
+    await expect(
+      service.updateCharacteristics('equipment-id', {
+        characteristics: [
+          { name: 'RAM', value: '8 Go' },
+          { name: ' ram ', value: '16 Go' },
+        ],
+      }),
+    ).rejects.toThrow('Chaque caractéristique doit avoir un nom unique.');
+    expect(prisma.equipment.update).not.toHaveBeenCalled();
+  });
+
   it('refuses to archive equipment with an active assignment', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
       assignments: [{ id: 'assignment-id' }],
@@ -221,7 +290,7 @@ describe('EquipmentsService', () => {
   });
 
   it('restores an archived equipment to the active inventory', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ARCHIVED',
     });
@@ -243,7 +312,7 @@ describe('EquipmentsService', () => {
   });
 
   it('does not change equipment that is already active when restoring', async () => {
-    prisma.equipment.findUnique
+    prisma.equipment.findFirst
       .mockResolvedValueOnce({
         id: 'equipment-id',
         administrativeStatus: 'ACTIVE',

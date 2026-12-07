@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { EmailOutboxService } from '../email/email-outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -7,11 +8,13 @@ type NotificationContent = {
     message: string;
     entityType: NotificationEntityType;
     entityId: string;
+    personalizeRecipient?: boolean;
 };
 export declare class NotificationsService {
     private readonly prisma;
     private readonly emailOutbox;
-    constructor(prisma: PrismaService, emailOutbox: EmailOutboxService);
+    private readonly config;
+    constructor(prisma: PrismaService, emailOutbox: EmailOutboxService, config: ConfigService);
     publish(transaction: Prisma.TransactionClient, eventId: string, userIds: string[], content: NotificationContent): Promise<void>;
     listForUser(userId: string): Promise<{
         items: {
@@ -19,8 +22,8 @@ export declare class NotificationsService {
             userId: string;
             deduplicationKey: string;
             createdAt: Date;
-            entityId: string;
             title: string;
+            entityId: string;
             message: string;
             entityType: string;
             readAt: Date | null;
@@ -32,8 +35,8 @@ export declare class NotificationsService {
         userId: string;
         deduplicationKey: string;
         createdAt: Date;
-        entityId: string;
         title: string;
+        entityId: string;
         message: string;
         entityType: string;
         readAt: Date | null;
@@ -43,5 +46,6 @@ export declare class NotificationsService {
     }>;
     ensureOverdueReminders(): Promise<void>;
     private queueNotificationEmails;
+    private findRecipientNames;
 }
 export {};

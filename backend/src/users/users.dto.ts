@@ -9,7 +9,6 @@ import {
   Max,
   MaxLength,
   Min,
-  MinLength,
 } from 'class-validator';
 import { APP_ROLES } from '../auth/auth.types.js';
 
@@ -45,11 +44,6 @@ export class CreateUserDto {
   @IsEmail()
   @MaxLength(255)
   email!: string;
-
-  @IsString()
-  @MinLength(12)
-  @MaxLength(128)
-  password!: string;
 
   @IsIn(APP_ROLES)
   role!: (typeof APP_ROLES)[number];

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { EquipmentsService } from './equipments.service.js';
 import {
   CreateEquipmentDto,
+  UpdateEquipmentCharacteristicsDto,
   ListEquipmentsDto,
   UpdateEquipmentDto,
 } from './equipments.dto.js';
@@ -62,6 +64,15 @@ export class EquipmentsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.equipmentsService.update(id, body, user.id);
+  }
+
+  @Put(':id/characteristics')
+  @Roles('ADMIN')
+  updateCharacteristics(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: UpdateEquipmentCharacteristicsDto,
+  ) {
+    return this.equipmentsService.updateCharacteristics(id, body);
   }
 
   @Post(':id/archive')

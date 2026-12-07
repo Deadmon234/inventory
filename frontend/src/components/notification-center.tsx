@@ -7,15 +7,18 @@ import {
   ApiError,
   clearSession,
   getAccessToken,
+  getServerSessionUser,
   getServerAccessToken,
+  getSessionUser,
   requestApi,
   subscribeToSession,
 } from "@/lib/api";
 import {
   formatNotificationDate,
-  notificationHref,
+  type AppNotification,
   type NotificationList,
 } from "@/lib/notifications";
+import { NotificationDetailDialog } from "@/components/notification-detail-dialog";
 
 export function NotificationCenter() {
   const token = useSyncExternalStore(
@@ -23,11 +26,19 @@ export function NotificationCenter() {
     getAccessToken,
     getServerAccessToken,
   );
+  const sessionUser = useSyncExternalStore(
+    subscribeToSession,
+    getSessionUser,
+    getServerSessionUser,
+  );
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedNotification, setSelectedNotification] =
+    useState<AppNotification | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -86,6 +97,47 @@ export function NotificationCenter() {
     }
   }
 
+  async function markRead(item: AppNotification) {
+    if (item.readAt) return;
+    setReadError(null);
+    try {
+      const updated = await requestApi<AppNotification>(
+        `/api/notifications/${item.id}/read`,
+        { method: "PATCH" },
+      );
+      if (!updated) {
+        throw new Error("L’API n’a pas confirmé la lecture de la notification.");
+      }
+      setList((current) =>
+        current
+          ? {
+              unreadCount: Math.max(0, current.unreadCount - 1),
+              items: current.items.map((entry) =>
+                entry.id === item.id ? updated : entry,
+              ),
+            }
+          : current,
+      );
+      setSelectedNotification((current) =>
+        current?.id === item.id ? updated : current,
+      );
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) clearSession();
+      setReadError(
+        cause instanceof Error
+          ? cause.message
+          : "Impossible de marquer la notification comme lue.",
+      );
+    }
+  }
+
+  function openNotification(item: AppNotification) {
+    setSelectedNotification(item);
+    setReadError(null);
+    setOpen(false);
+    if (!item.readAt) void markRead(item);
+  }
+
   const unread = list?.unreadCount ?? 0;
 
   return (
@@ -115,16 +167,16 @@ export function NotificationCenter() {
           {error ? <p className="notification-error">{error}</p> : null}
           <div className="notification-list">
             {list?.items.slice(0, 8).map((item) => (
-              <Link
-                href={notificationHref(item)}
+              <button
+                type="button"
                 key={item.id}
                 className={item.readAt ? "notification-item" : "notification-item notification-item-unread"}
-                onClick={() => setOpen(false)}
+                onClick={() => openNotification(item)}
               >
                 <strong>{item.title}</strong>
                 <span>{item.message}</span>
                 <small>{formatNotificationDate(item.createdAt)}</small>
-              </Link>
+              </button>
             ))}
             {list && list.items.length === 0 ? (
               <p className="notification-empty">Aucune notification pour le moment.</p>
@@ -134,6 +186,17 @@ export function NotificationCenter() {
             Voir toutes les notifications
           </Link>
         </div>
+      ) : null}
+      {selectedNotification ? (
+        <NotificationDetailDialog
+          item={selectedNotification}
+          canAccessMaintenance={["ADMIN", "TECHNICIEN"].includes(
+            sessionUser?.role ?? "",
+          )}
+          error={readError}
+          onClose={() => setSelectedNotification(null)}
+          onMarkRead={(item) => void markRead(item)}
+        />
       ) : null}
     </div>
   );

@@ -10,6 +10,10 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { ModalDialog } from "@/components/modal-dialog";
 import {
+  TrashRowAction,
+  TrashSelectionActions,
+} from "@/components/trash-actions";
+import {
   ApiError,
   clearSession,
   getAccessToken,
@@ -108,6 +112,7 @@ const priorityLabels: Record<string, string> = {
   URGENT: "Urgente",
 };
 
+// Autorise uniquement les transitions métier prévues pour chaque statut.
 const statusTransitions: Record<IncidentStatus, IncidentStatus[]> = {
   NEW: ["DIAGNOSIS"],
   DIAGNOSIS: ["WAITING_PARTS", "RESOLVED"],
@@ -118,6 +123,7 @@ const statusTransitions: Record<IncidentStatus, IncidentStatus[]> = {
 
 const pageSize = 5;
 
+// Formate les dates de déclaration et d’historique.
 function formatDateTime(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -128,6 +134,7 @@ function formatDateTime(value: string): string {
       }).format(date);
 }
 
+// Affiche une date courte ou indique qu’un incident n’est pas encore clôturé.
 function formatDate(value: string | null): string {
   if (!value) return "En cours";
   const date = new Date(value);
@@ -136,6 +143,7 @@ function formatDate(value: string | null): string {
     : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date);
 }
 
+// Traduit chaque événement d’audit en phrase lisible dans l’historique.
 function getHistoryDescription(event: IncidentHistory): string {
   if (event.action === "CREATED") {
     const priority = event.changes?.priority;
@@ -157,6 +165,7 @@ function getHistoryDescription(event: IncidentHistory): string {
   return "Mise à jour de l’incident";
 }
 
+// Uniformise les erreurs API et invalide la session si elle a expiré.
 function getApiError(cause: unknown, fallback: string): string {
   if (cause instanceof ApiError && cause.status === 401) {
     clearSession();
@@ -164,6 +173,7 @@ function getApiError(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
 }
 
+// Gère la liste, la déclaration et le suivi détaillé des incidents.
 export default function IncidentsContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -191,6 +201,7 @@ export default function IncidentsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -206,6 +217,7 @@ export default function IncidentsContent() {
   const [nextStatus, setNextStatus] = useState<IncidentStatus | "">("");
   const [statusComment, setStatusComment] = useState("");
 
+  // Charge les compteurs et les choix disponibles pour déclarer un incident.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -238,6 +250,7 @@ export default function IncidentsContent() {
     };
   }, [refreshVersion, token]);
 
+  // Recharge la liste selon les filtres et la page courante.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -270,6 +283,7 @@ export default function IncidentsContent() {
     };
   }, [activeStatus, page, priority, query, refreshVersion, token]);
 
+  // Récupère la fiche complète, son historique et ses interventions associées.
   async function loadDetail(id: string) {
     const result = await requestApi<IncidentDetail>(`/api/incidents/${id}`);
     if (!result) {
@@ -281,6 +295,7 @@ export default function IncidentsContent() {
     return result;
   }
 
+  // Ouvre le détail en affichant d’abord un état de chargement dédié.
   async function openDetail(id: string) {
     setDetailId(id);
     setDetail(null);
@@ -297,6 +312,7 @@ export default function IncidentsContent() {
     }
   }
 
+  // Crée un incident puis réinitialise les filtres pour le retrouver dans la liste.
   async function submitCreate(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -329,6 +345,7 @@ export default function IncidentsContent() {
     }
   }
 
+  // Applique une transition autorisée et conserve le commentaire de suivi.
   async function submitStatus(event: FormEvent) {
     event.preventDefault();
     if (!detail || !nextStatus) return;
@@ -355,6 +372,7 @@ export default function IncidentsContent() {
     }
   }
 
+  // Attribue un technicien à l’incident sélectionné.
   async function submitTechnician(event: FormEvent) {
     event.preventDefault();
     if (!detail || !technicianId) return;
@@ -381,12 +399,21 @@ export default function IncidentsContent() {
   const total = incidentPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = incidentPage?.page ?? page;
+  const allCurrentItemsSelected =
+    items.length > 0 && items.every((item) => selectedIds.includes(item.id));
+
+  // Actualise la liste après une suppression logique.
+  function refreshAfterTrash(ids: string[]) {
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    setRefreshVersion((value) => value + 1);
+  }
   const canManageStatus =
     sessionUser?.role === "ADMIN" ||
     (sessionUser?.role === "TECHNICIEN" &&
       detail?.technician?.id === sessionUser.id);
   const canAssignTechnician = sessionUser?.role === "ADMIN";
 
+  // Les visiteurs doivent se connecter avant d’accéder aux incidents.
   if (!token) {
     return (
       <div className="dashboard-content inventory-page">
@@ -400,6 +427,7 @@ export default function IncidentsContent() {
 
   return (
     <div className="dashboard-content inventory-page">
+      {/* Titre de la page et action de déclaration d’incident. */}
       <section className="welcome-row inventory-welcome">
         <div>
           <div className="eyebrow">SUPPORT ET DYSFONCTIONNEMENTS</div>
@@ -427,6 +455,7 @@ export default function IncidentsContent() {
         </div>
       )}
 
+      {/* Résume les incidents ouverts, en diagnostic et en attente de pièces. */}
       <section
         className="inventory-stat-grid"
         aria-label="Résumé des incidents"
@@ -463,6 +492,7 @@ export default function IncidentsContent() {
         </article>
       </section>
 
+      {/* Liste filtrable, pagination et actions de suivi des incidents. */}
       <section className="panel inventory-panel" id="incidents-list">
         <div className="inventory-panel-heading">
           <div>
@@ -486,6 +516,7 @@ export default function IncidentsContent() {
                 setQuery(event.target.value);
                 setPage(1);
                 setLoading(true);
+                setSelectedIds([]);
               }}
               placeholder="Référence, équipement, type de panne…"
             />
@@ -499,6 +530,7 @@ export default function IncidentsContent() {
                 setPriority(event.target.value as IncidentPriority | "Tous");
                 setPage(1);
                 setLoading(true);
+                setSelectedIds([]);
               }}
             >
               <option value="Tous">Toutes les priorités</option>
@@ -518,6 +550,7 @@ export default function IncidentsContent() {
               setActiveStatus("Tous");
               setPage(1);
               setLoading(true);
+              setSelectedIds([]);
             }}
             disabled={!query && priority === "Tous" && activeStatus === "Tous"}
           >
@@ -549,6 +582,7 @@ export default function IncidentsContent() {
                 setActiveStatus(status);
                 setPage(1);
                 setLoading(true);
+                setSelectedIds([]);
               }}
               role="tab"
               type="button"
@@ -558,22 +592,68 @@ export default function IncidentsContent() {
           ))}
         </div>
 
+        {selectedIds.length > 0 && (
+          <TrashSelectionActions
+            type="INCIDENT"
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            onComplete={refreshAfterTrash}
+            disabled={loading}
+          />
+        )}
         <div className="table-scroll">
           <table className="equipment-table inventory-table incidents-table">
             <thead>
               <tr>
+                <th scope="col" className="inventory-selection-column">
+                  <input
+                    type="checkbox"
+                    aria-label="Sélectionner tous les incidents affichés"
+                    checked={allCurrentItemsSelected}
+                    disabled={loading || items.length === 0}
+                    onChange={(event) =>
+                      setSelectedIds(
+                        event.target.checked
+                          ? items.map((item) => item.id)
+                          : [],
+                      )
+                    }
+                  />
+                </th>
                 <th scope="col">INCIDENT</th>
                 <th scope="col">ÉQUIPEMENT</th>
                 <th scope="col">PRIORITÉ</th>
                 <th scope="col">RESPONSABLE</th>
                 <th scope="col">STATUT</th>
                 <th scope="col">DÉCLARÉ LE</th>
-                <th scope="col">DÉTAILS</th>
+                <th scope="col">ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.id}>
+                <tr
+                  key={item.id}
+                  className={
+                    selectedIds.includes(item.id)
+                      ? "inventory-selected-row"
+                      : undefined
+                  }
+                >
+                  <td className="inventory-selection-column">
+                    <input
+                      type="checkbox"
+                      aria-label={`Sélectionner l’incident ${item.reference}`}
+                      checked={selectedIds.includes(item.id)}
+                      disabled={loading}
+                      onChange={(event) =>
+                        setSelectedIds((ids) =>
+                          event.target.checked
+                            ? [...ids, item.id]
+                            : ids.filter((id) => id !== item.id),
+                        )
+                      }
+                    />
+                  </td>
                   <td>
                     <div className="incident-reference">
                       <strong>{item.reference}</strong>
@@ -614,6 +694,7 @@ export default function IncidentsContent() {
                     {formatDateTime(item.reportedAt)}
                   </td>
                   <td>
+                    <div className="reference-actions">
                     <button
                       className="reset-filter-button"
                       type="button"
@@ -621,19 +702,25 @@ export default function IncidentsContent() {
                     >
                       Consulter
                     </button>
+                    <TrashRowAction
+                      type="INCIDENT"
+                      id={item.id}
+                      onComplete={() => refreshAfterTrash([item.id])}
+                    />
+                    </div>
                   </td>
                 </tr>
               ))}
               {loading && (
                 <tr>
-                  <td className="inventory-empty" colSpan={7}>
+                  <td className="inventory-empty" colSpan={8}>
                     Chargement des incidents…
                   </td>
                 </tr>
               )}
               {!loading && items.length === 0 && (
                 <tr>
-                  <td className="inventory-empty" colSpan={7}>
+                  <td className="inventory-empty" colSpan={8}>
                     Aucun incident ne correspond à ces filtres.
                   </td>
                 </tr>
@@ -656,6 +743,7 @@ export default function IncidentsContent() {
               type="button"
               onClick={() => {
                 setPage((value) => Math.max(1, value - 1));
+                setSelectedIds([]);
                 setLoading(true);
               }}
               disabled={currentPage === 1}
@@ -669,6 +757,7 @@ export default function IncidentsContent() {
               type="button"
               onClick={() => {
                 setPage((value) => Math.min(pageCount, value + 1));
+                setSelectedIds([]);
                 setLoading(true);
               }}
               disabled={currentPage === pageCount}
@@ -679,6 +768,7 @@ export default function IncidentsContent() {
         </div>
       </section>
 
+      {/* Le formulaire de déclaration lie le problème à un équipement. */}
       {createOpen && (
         <ModalDialog
           labelledBy="incident-create-title"
@@ -787,6 +877,7 @@ export default function IncidentsContent() {
         </ModalDialog>
       )}
 
+      {/* La fiche détail regroupe attribution, transitions et historique. */}
       {detailId && (
         <ModalDialog
           labelledBy="incident-detail-title"
@@ -829,6 +920,7 @@ export default function IncidentsContent() {
               )}
               {detail && (
                 <>
+                  {/* Informations principales et description du problème. */}
                   <div className="incident-detail-grid">
                     <div>
                       <span>Problème</span>
@@ -862,6 +954,7 @@ export default function IncidentsContent() {
                     <p>{detail.description}</p>
                   </section>
 
+                  {/* Seul ADMIN peut modifier le technicien responsable. */}
                   {canAssignTechnician && (
                     <form
                       className="incident-action-form"
@@ -898,6 +991,7 @@ export default function IncidentsContent() {
                     </form>
                   )}
 
+                  {/* Le technicien assigné ou ADMIN peut faire évoluer le statut. */}
                   {canManageStatus &&
                     statusTransitions[detail.status].length > 0 && (
                       <form
@@ -944,6 +1038,7 @@ export default function IncidentsContent() {
                       </form>
                     )}
 
+                    {/* Historique audité des changements et des intervenants. */}
                   <section className="incident-detail-section">
                     <h3>Historique</h3>
                     {detail.history.length === 0 ? (
@@ -963,6 +1058,7 @@ export default function IncidentsContent() {
                     )}
                   </section>
 
+                  {/* Interventions de maintenance rattachées à l’incident. */}
                   <section className="incident-detail-section">
                     <h3>Maintenance associée</h3>
                     {detail.maintenance.length === 0 ? (

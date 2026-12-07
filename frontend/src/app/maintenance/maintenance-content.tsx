@@ -10,6 +10,10 @@ import {
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import {
+  TrashRowAction,
+  TrashSelectionActions,
+} from "@/components/trash-actions";
+import {
   ApiError,
   clearSession,
   getAccessToken,
@@ -20,6 +24,7 @@ import {
   subscribeToSession,
 } from "@/lib/api";
 
+// Statuts du cycle de vie d’une intervention.
 type MaintenanceStatus =
   | "PLANNED"
   | "IN_PROGRESS"
@@ -130,6 +135,7 @@ const statusTones: Record<MaintenanceStatus, string> = {
   CANCELLED: "red",
 };
 
+// Définit les changements d’état autorisés depuis chaque statut.
 const statusTransitions: Record<MaintenanceStatus, MaintenanceStatus[]> = {
   PLANNED: ["IN_PROGRESS", "CANCELLED"],
   IN_PROGRESS: ["COMPLETED", "CANCELLED"],
@@ -137,6 +143,7 @@ const statusTransitions: Record<MaintenanceStatus, MaintenanceStatus[]> = {
   CANCELLED: [],
 };
 
+// Formate les dates avec l’heure pour les interventions.
 function formatDateTime(value: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -148,6 +155,7 @@ function formatDateTime(value: string | null): string {
       }).format(date);
 }
 
+// Convertit un horodatage API en valeur compatible avec datetime-local.
 function formatDateTimeInput(value: string | null): string {
   if (!value) return "";
   const date = new Date(value);
@@ -157,6 +165,7 @@ function formatDateTimeInput(value: string | null): string {
     .slice(0, 16);
 }
 
+// Présente un coût valide ou un tiret si la valeur est absente/invalide.
 function formatCost(value: number | string | null): string {
   if (value === null || value === "") return "—";
   const amount = Number(value);
@@ -165,6 +174,7 @@ function formatCost(value: number | string | null): string {
     : "—";
 }
 
+// Uniformise les erreurs et invalide une session expirée.
 function getApiError(cause: unknown, fallback: string): string {
   if (cause instanceof ApiError && cause.status === 401) {
     clearSession();
@@ -172,6 +182,7 @@ function getApiError(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
 }
 
+// Traduit les événements d’audit de maintenance en libellés lisibles.
 function getHistoryLabel(event: MaintenanceHistory): string {
   if (event.action === "CREATED") return "Intervention créée";
   if (event.action === "STATUS_CHANGED") {
@@ -186,6 +197,7 @@ function getHistoryLabel(event: MaintenanceHistory): string {
   return "Intervention mise à jour";
 }
 
+// Gère le planning, le suivi, les filtres et les détails de maintenance.
 export default function MaintenanceContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -220,6 +232,7 @@ export default function MaintenanceContent() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -229,6 +242,7 @@ export default function MaintenanceContent() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
 
+  // Charge les compteurs et les choix disponibles aux rôles autorisés.
   useEffect(() => {
     if (!token || !isAuthorized) return;
     let cancelled = false;
@@ -261,6 +275,7 @@ export default function MaintenanceContent() {
     };
   }, [isAuthorized, refreshVersion, token]);
 
+  // Récupère la liste selon les filtres et le rôle de l’utilisateur.
   useEffect(() => {
     if (!token || !isAuthorized) return;
     let cancelled = false;
@@ -302,6 +317,7 @@ export default function MaintenanceContent() {
     token,
   ]);
 
+  // Recharge la fiche détaillée et actualise la version du dialogue.
   async function loadDetail(id: string) {
     const result = await requestApi<MaintenanceDetail>(`/api/maintenance/${id}`);
     if (!result) {
@@ -312,6 +328,7 @@ export default function MaintenanceContent() {
     return result;
   }
 
+  // Ouvre le dialogue de détail avec un état de chargement initial.
   async function openDetail(id: string) {
     setDetailId(id);
     setDetail(null);
@@ -328,6 +345,7 @@ export default function MaintenanceContent() {
     }
   }
 
+  // Crée une intervention planifiée avec le technicien requis selon le rôle.
   async function submitCreate(values: CreateMaintenanceValues) {
     setSaving(true);
     setFormError(null);
@@ -357,6 +375,7 @@ export default function MaintenanceContent() {
     }
   }
 
+  // Enregistre le compte rendu et recharge la fiche puis la liste.
   async function updateDetail(id: string, values: UpdateMaintenanceValues) {
     setSaving(true);
     setDetailError(null);
@@ -391,6 +410,7 @@ export default function MaintenanceContent() {
     }
   }
 
+  // Applique une transition de statut autorisée par le cycle de maintenance.
   async function changeStatus(id: string, status: MaintenanceStatus) {
     setSaving(true);
     setDetailError(null);
@@ -411,6 +431,7 @@ export default function MaintenanceContent() {
     }
   }
 
+  // Réattribue un technicien à l’intervention sélectionnée.
   async function assignTechnician(id: string, nextTechnicianId: string) {
     setSaving(true);
     setDetailError(null);
@@ -434,6 +455,14 @@ export default function MaintenanceContent() {
   const items = maintenancePage?.items ?? [];
   const total = maintenancePage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const allCurrentItemsSelected =
+    items.length > 0 && items.every((item) => selectedIds.includes(item.id));
+
+  // Actualise la liste après une suppression logique.
+  function refreshAfterTrash(ids: string[]) {
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    setRefreshVersion((value) => value + 1);
+  }
   const statusTabs: { label: MaintenanceStatus | "Tous"; count: number | null }[] =
     [
       { label: "Tous", count: null },
@@ -446,6 +475,7 @@ export default function MaintenanceContent() {
       { label: "CANCELLED", count: summary?.cancelledCount ?? null },
     ];
 
+  // Les pages de maintenance exigent une session active.
   if (!token) {
     return (
       <div className="dashboard-content inventory-page">
@@ -457,6 +487,7 @@ export default function MaintenanceContent() {
     );
   }
 
+  // ADMIN et TECHNICIEN ont accès au module; les autres rôles sont refusés.
   if (!isAuthorized) {
     return (
       <div className="dashboard-content inventory-page">
@@ -470,6 +501,7 @@ export default function MaintenanceContent() {
 
   return (
     <div className="dashboard-content inventory-page">
+      {/* Titre du module et accès à la planification d’une intervention. */}
       <section className="welcome-row inventory-welcome">
         <div>
           <div className="eyebrow">ENTRETIEN ET RÉPARATIONS</div>
@@ -496,6 +528,7 @@ export default function MaintenanceContent() {
         </div>
       )}
 
+      {/* Compteurs de planification, d’avancement et de coûts. */}
       <section className="inventory-stat-grid" aria-label="Résumé de la maintenance">
         <article className="inventory-stat">
           <span className="inventory-stat-mark inventory-mark-attention">
@@ -539,6 +572,7 @@ export default function MaintenanceContent() {
         </article>
       </section>
 
+      {/* Filtres, onglets de statut, liste et pagination des interventions. */}
       <section className="panel inventory-panel" id="maintenance-list">
         <div className="inventory-panel-heading">
           <div>
@@ -563,6 +597,7 @@ export default function MaintenanceContent() {
                 setLoading(true);
                 setQuery(event.target.value);
                 setPage(1);
+                setSelectedIds([]);
               }}
               placeholder="Référence, équipement, incident…"
             />
@@ -577,6 +612,7 @@ export default function MaintenanceContent() {
                   setLoading(true);
                   setTechnicianId(event.target.value);
                   setPage(1);
+                  setSelectedIds([]);
                 }}
               >
                 <option value="">Tous les techniciens</option>
@@ -598,6 +634,7 @@ export default function MaintenanceContent() {
               setTechnicianId("");
               setActiveStatus("Tous");
               setPage(1);
+              setSelectedIds([]);
             }}
             disabled={!query && !technicianId && activeStatus === "Tous"}
           >
@@ -616,6 +653,7 @@ export default function MaintenanceContent() {
                 setLoading(true);
                 setActiveStatus(tab.label);
                 setPage(1);
+                setSelectedIds([]);
               }}
               role="tab"
               type="button"
@@ -635,10 +673,34 @@ export default function MaintenanceContent() {
         )}
         {error && <div className="inventory-error" role="alert">{error}</div>}
 
+        {selectedIds.length > 0 && (
+          <TrashSelectionActions
+            type="MAINTENANCE"
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            onComplete={refreshAfterTrash}
+            disabled={loading}
+          />
+        )}
         <div className="table-scroll">
           <table className="equipment-table inventory-table maintenance-table">
             <thead>
               <tr>
+                <th scope="col" className="inventory-selection-column">
+                  <input
+                    type="checkbox"
+                    aria-label="Sélectionner toutes les interventions affichées"
+                    checked={allCurrentItemsSelected}
+                    disabled={loading || items.length === 0}
+                    onChange={(event) =>
+                      setSelectedIds(
+                        event.target.checked
+                          ? items.map((item) => item.id)
+                          : [],
+                      )
+                    }
+                  />
+                </th>
                 <th scope="col">INTERVENTION</th>
                 <th scope="col">ÉQUIPEMENT</th>
                 <th scope="col">TECHNICIEN</th>
@@ -650,7 +712,29 @@ export default function MaintenanceContent() {
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.id}>
+                <tr
+                  key={item.id}
+                  className={
+                    selectedIds.includes(item.id)
+                      ? "inventory-selected-row"
+                      : undefined
+                  }
+                >
+                  <td className="inventory-selection-column">
+                    <input
+                      type="checkbox"
+                      aria-label={`Sélectionner l’intervention ${item.reference}`}
+                      checked={selectedIds.includes(item.id)}
+                      disabled={loading}
+                      onChange={(event) =>
+                        setSelectedIds((ids) =>
+                          event.target.checked
+                            ? [...ids, item.id]
+                            : ids.filter((id) => id !== item.id),
+                        )
+                      }
+                    />
+                  </td>
                   <td>
                     <div className="incident-reference">
                       <strong>{item.reference}</strong>
@@ -690,26 +774,33 @@ export default function MaintenanceContent() {
                     </span>
                   </td>
                   <td>
-                    <button
-                      className="inventory-row-action"
-                      type="button"
-                      onClick={() => void openDetail(item.id)}
-                    >
-                      Consulter
-                    </button>
+                    <div className="reference-actions">
+                      <button
+                        className="inventory-row-action"
+                        type="button"
+                        onClick={() => void openDetail(item.id)}
+                      >
+                        Consulter
+                      </button>
+                      <TrashRowAction
+                        type="MAINTENANCE"
+                        id={item.id}
+                        onComplete={() => refreshAfterTrash([item.id])}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
               {!loading && items.length === 0 && (
                 <tr>
-                  <td className="inventory-empty" colSpan={7}>
+                  <td className="inventory-empty" colSpan={8}>
                     Aucune intervention ne correspond à ces filtres.
                   </td>
                 </tr>
               )}
               {loading && (
                 <tr>
-                  <td className="inventory-empty" colSpan={7} role="status">
+                  <td className="inventory-empty" colSpan={8} role="status">
                     Chargement des interventions…
                   </td>
                 </tr>
@@ -730,6 +821,7 @@ export default function MaintenanceContent() {
               onClick={() => {
                 setLoading(true);
                 setPage((value) => Math.max(1, value - 1));
+                setSelectedIds([]);
               }}
               disabled={page === 1 || loading}
             >
@@ -741,6 +833,7 @@ export default function MaintenanceContent() {
               onClick={() => {
                 setLoading(true);
                 setPage((value) => Math.min(pageCount, value + 1));
+                setSelectedIds([]);
               }}
               disabled={page >= pageCount || loading}
             >
@@ -750,6 +843,7 @@ export default function MaintenanceContent() {
         </div>
       </section>
 
+      {/* Les dialogues couvrent la création et le suivi complet d’une intervention. */}
       {createOpen && (
         <MaintenanceCreateDialog
           error={formError}
@@ -827,6 +921,7 @@ function MaintenanceCreateDialog({
     (incident) => incident.equipmentId === equipmentId,
   );
 
+  // Formulaire de planification, limité aux incidents du même équipement.
   return (
     <MaintenanceDialogFrame
       onClose={onClose}
@@ -970,6 +1065,7 @@ function MaintenanceLoadingDialog({
   loading: boolean;
   onClose: () => void;
 }) {
+  // Réutilise le cadre commun pour afficher le chargement ou l’erreur de détail.
   return (
     <MaintenanceDialogFrame
       onClose={onClose}
@@ -1023,6 +1119,7 @@ function MaintenanceDetailDialog({
     detail.technicianId,
   );
 
+  // Seules les interventions planifiées ou en cours restent modifiables.
   const canEdit = detail.status === "PLANNED" || detail.status === "IN_PROGRESS";
   const transitions = statusTransitions[detail.status];
 
@@ -1034,6 +1131,7 @@ function MaintenanceDetailDialog({
     >
       <div className="inventory-dialog-form">
         <div className="inventory-dialog-body maintenance-detail-body">
+          {/* État courant, responsable, liens et dates de l’intervention. */}
           <div className="incident-detail-grid">
             <div>
               <span>Statut</span>
@@ -1071,6 +1169,7 @@ function MaintenanceDetailDialog({
             )}
           </div>
 
+          {/* Le compte rendu devient consultable sans édition après clôture. */}
           {!canEdit && (
             <section className="maintenance-readonly-details">
               <h3>Compte rendu de l’intervention</h3>
@@ -1103,6 +1202,7 @@ function MaintenanceDetailDialog({
             </section>
           )}
 
+          {/* Le formulaire modifiable collecte diagnostic, actions et coûts. */}
           {canEdit && (
             <form
               className="maintenance-edit-form"
@@ -1252,6 +1352,7 @@ function MaintenanceDetailDialog({
             </form>
           )}
 
+          {/* Actions de transition calculées à partir du statut courant. */}
           {transitions.length > 0 && (
             <section className="maintenance-status-actions">
               <h3>Faire évoluer le statut</h3>
@@ -1285,6 +1386,7 @@ function MaintenanceDetailDialog({
             </div>
           )}
 
+          {/* Historique audité des opérations réalisées sur l’intervention. */}
           <section className="maintenance-history-section">
             <h3>Historique</h3>
             {detail.history.length === 0 ? (
@@ -1330,6 +1432,7 @@ function MaintenanceDialogFrame({
 }) {
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
 
+  // Ouvre et ferme le dialogue natif selon son cycle de montage.
   useEffect(() => {
     if (dialog && !dialog.open) dialog.showModal();
     return () => {

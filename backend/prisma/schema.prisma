@@ -26,6 +26,7 @@ model User {
   tokenVersion       Int                 @default(0) @map("token_version")
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(6)
   assignments        Assignment[]        @relation("AssignmentUser")
   auditLogs          AuditLog[]
   incidents          Incident[]          @relation("IncidentReporter")
@@ -36,6 +37,7 @@ model User {
   emailOutbox        EmailOutbox[]
   role               Role                @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([deletedAt], map: "idx_users_deleted_at")
   @@map("users")
 }
 
@@ -47,11 +49,13 @@ model Department {
   responsibleId String?      @map("responsible_id") @db.Uuid
   active        Boolean      @default(true)
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt     DateTime?    @map("deleted_at") @db.Timestamptz(6)
   assignments   Assignment[]
   responsible   Employee?    @relation("DepartmentResponsible", fields: [responsibleId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_department_responsible")
   employees     Employee[]   @relation("EmployeeDepartment")
   equipments    Equipment[]
 
+  @@index([deletedAt], map: "idx_departments_deleted_at")
   @@map("departments")
 }
 
@@ -63,13 +67,16 @@ model Employee {
   email            String?      @db.VarChar(255)
   phone            String?      @db.VarChar(50)
   departmentId     String?      @map("department_id") @db.Uuid
+  type             String       @default("EMPLOYEE") @db.VarChar(50)
   position         String?      @db.VarChar(150)
   status           String       @default("ACTIVE") @db.VarChar(50)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
   assignments      Assignment[]
   responsibilities Department[] @relation("DepartmentResponsible")
   department       Department?  @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([deletedAt], map: "idx_employees_deleted_at")
   @@map("employees")
 }
 
@@ -80,8 +87,10 @@ model Category {
   description String?
   active      Boolean     @default(true)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
   equipments  Equipment[]
 
+  @@index([deletedAt], map: "idx_categories_deleted_at")
   @@map("categories")
 }
 
@@ -93,11 +102,13 @@ model Location {
   parentId    String?      @map("parent_id") @db.Uuid
   active      Boolean      @default(true)
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(6)
   assignments Assignment[]
   equipments  Equipment[]
   parent      Location?    @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   children    Location[]   @relation("LocationHierarchy")
 
+  @@index([deletedAt], map: "idx_locations_deleted_at")
   @@map("locations")
 }
 
@@ -111,7 +122,7 @@ model Equipment {
   serialNumber         String?             @map("serial_number") @db.VarChar(150)
   description          String?
   acquisitionDate      DateTime?           @map("acquisition_date") @db.Date
-  supplier             String?             @db.VarChar(255)
+  owner                String?             @db.VarChar(255)
   acquisitionPrice     Decimal?            @map("acquisition_price") @db.Decimal(15, 2)
   warrantyMonths       Int?                @map("warranty_months")
   operatingStatus      String              @default("FUNCTIONAL") @map("operating_status") @db.VarChar(30)
@@ -122,7 +133,9 @@ model Equipment {
   comment              String?
   createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?           @map("deleted_at") @db.Timestamptz(6)
   assignments          Assignment[]
+  characteristics      EquipmentCharacteristic[]
   category             Category            @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   department           Department?         @relation(fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   location             Location?           @relation(fields: [locationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -132,7 +145,21 @@ model Equipment {
   @@index([categoryId], map: "idx_equipments_category")
   @@index([locationId], map: "idx_equipments_location")
   @@index([operatingStatus], map: "idx_equipments_operating_status")
+  @@index([deletedAt], map: "idx_equipments_deleted_at")
   @@map("equipments")
+}
+
+model EquipmentCharacteristic {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  equipmentId String    @map("equipment_id") @db.Uuid
+  name        String    @db.VarChar(100)
+  value       String    @db.VarChar(1000)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([equipmentId, name], map: "uq_equipment_characteristics_equipment_name")
+  @@map("equipment_characteristics")
 }
 
 model Assignment {
@@ -148,6 +175,7 @@ model Assignment {
   status          String      @default("ACTIVE") @db.VarChar(20)
   comment         String?
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(6)
   assignedBy      User        @relation("AssignmentUser", fields: [assignedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   department      Department? @relation(fields: [departmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   employee        Employee?   @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -156,6 +184,7 @@ model Assignment {
 
   @@index([equipmentId], map: "idx_assignments_equipment")
   @@index([status], map: "idx_assignments_status")
+  @@index([deletedAt], map: "idx_assignments_deleted_at")
   @@map("assignments")
 }
 
@@ -172,6 +201,7 @@ model Incident {
   status       String              @default("NEW") @db.VarChar(30)
   createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?           @map("deleted_at") @db.Timestamptz(6)
   equipment    Equipment           @relation(fields: [equipmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   reportedBy   User                @relation("IncidentReporter", fields: [reportedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   technician   User?               @relation("IncidentTechnician", fields: [technicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -179,6 +209,7 @@ model Incident {
 
   @@index([equipmentId], map: "idx_incidents_equipment")
   @@index([status], map: "idx_incidents_status")
+  @@index([deletedAt], map: "idx_incidents_deleted_at")
   @@map("incidents")
 }
 
@@ -202,6 +233,7 @@ model MaintenanceRecord {
   status                  String    @default("PLANNED") @db.VarChar(20)
   comment                 String?
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt               DateTime? @map("deleted_at") @db.Timestamptz(6)
   equipment               Equipment @relation(fields: [equipmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   incident                Incident? @relation(fields: [incidentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   technician              User      @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -210,6 +242,7 @@ model MaintenanceRecord {
   @@index([technicianId, status], map: "idx_maintenance_technician_status")
   @@index([equipmentId], map: "idx_maintenance_equipment")
   @@index([incidentId], map: "idx_maintenance_incident")
+  @@index([deletedAt], map: "idx_maintenance_records_deleted_at")
   @@map("maintenance_records")
 }
 
@@ -269,12 +302,13 @@ model PasswordResetToken {
 
 model EmailOutbox {
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId           String    @map("user_id") @db.Uuid
+  userId           String?   @map("user_id") @db.Uuid
   recipient        String    @db.VarChar(255)
   purpose          String    @db.VarChar(30)
   deduplicationKey String    @unique @map("deduplication_key") @db.VarChar(255)
   subject          String    @db.VarChar(255)
   text             String
+  html             String?
   status           String    @default("PENDING") @db.VarChar(20)
   attempts         Int       @default(0)
   nextAttemptAt    DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
@@ -282,7 +316,7 @@ model EmailOutbox {
   sentAt           DateTime? @map("sent_at") @db.Timestamptz(6)
   lastError        String?   @map("last_error") @db.VarChar(100)
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user             User?     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([status, nextAttemptAt], map: "idx_email_outbox_status_next_attempt")
   @@index([status, lockedAt], map: "idx_email_outbox_status_locked")

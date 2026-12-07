@@ -49,6 +49,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (
+      payload.tokenUse !== 'access' ||
       typeof payload.sub !== 'string' ||
       !UUID_PATTERN.test(payload.sub) ||
       !Number.isInteger(payload.ver) ||
@@ -63,12 +64,18 @@ export class JwtAuthGuard implements CanActivate {
         id: true,
         email: true,
         active: true,
+        deletedAt: true,
         tokenVersion: true,
         role: { select: { name: true } },
       },
     });
 
-    if (!user || !user.active || user.tokenVersion !== payload.ver) {
+    if (
+      !user ||
+      !user.active ||
+      user.deletedAt ||
+      user.tokenVersion !== payload.ver
+    ) {
       throw new UnauthorizedException('Invalid or revoked access token');
     }
 

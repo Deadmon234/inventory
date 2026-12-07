@@ -15,10 +15,11 @@ export declare class CreateLocationDto {
     parentId?: string;
 }
 export declare class CreateEmployeeDto {
+    type?: 'EMPLOYEE' | 'STAGIAIRE';
     matricule: string;
     firstname: string;
     lastname: string;
-    email?: string | null;
+    email: string;
     phone?: string;
     departmentId?: string;
     position?: string;
@@ -34,6 +35,7 @@ export declare class UpdateLocationDto extends UpdateCategoryDto {
     parentId?: string | null;
 }
 export declare class UpdateEmployeeDto {
+    type?: 'EMPLOYEE' | 'STAGIAIRE';
     matricule?: string;
     firstname?: string;
     lastname?: string;

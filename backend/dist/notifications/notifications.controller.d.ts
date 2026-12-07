@@ -9,8 +9,8 @@ export declare class NotificationsController {
             userId: string;
             deduplicationKey: string;
             createdAt: Date;
-            entityId: string;
             title: string;
+            entityId: string;
             message: string;
             entityType: string;
             readAt: Date | null;
@@ -25,8 +25,8 @@ export declare class NotificationsController {
         userId: string;
         deduplicationKey: string;
         createdAt: Date;
-        entityId: string;
         title: string;
+        entityId: string;
         message: string;
         entityType: string;
         readAt: Date | null;

@@ -3,20 +3,32 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
   CreateEquipmentDto,
+  UpdateEquipmentCharacteristicsDto,
   UpdateEquipmentDto,
 } from './equipments.dto.js';
 
 describe('CreateEquipmentDto', () => {
-  it('rejects whitespace-only codes after trimming', async () => {
+  it('accepts equipment details without a client-supplied inventory code', async () => {
     const dto = plainToInstance(CreateEquipmentDto, {
-      code: '   ',
       name: 'Écran',
       categoryId: 'b3a5cc4c-cb67-4e31-9a32-bdd42aec9a88',
     });
 
-    const errors = await validate(dto);
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
 
-    expect(dto.code).toBe('');
+  it('rejects a client-supplied inventory code', async () => {
+    const dto = plainToInstance(CreateEquipmentDto, {
+      code: 'PEEX-00482',
+      name: 'Écran',
+      categoryId: 'b3a5cc4c-cb67-4e31-9a32-bdd42aec9a88',
+    });
+
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
     expect(errors.map((error) => error.property)).toContain('code');
   });
 });
@@ -41,5 +53,26 @@ describe('UpdateEquipmentDto', () => {
     const errors = await validate(dto);
 
     expect(errors.map((error) => error.property)).toContain('operatingStatus');
+  });
+});
+
+describe('UpdateEquipmentCharacteristicsDto', () => {
+  it('accepts a bounded list of named equipment characteristics', async () => {
+    const dto = plainToInstance(UpdateEquipmentCharacteristicsDto, {
+      characteristics: [{ name: ' RAM ', value: ' 16 Go ' }],
+    });
+
+    await expect(validate(dto)).resolves.toHaveLength(0);
+    expect(dto.characteristics[0]).toEqual({ name: 'RAM', value: '16 Go' });
+  });
+
+  it('rejects empty names and values', async () => {
+    const dto = plainToInstance(UpdateEquipmentCharacteristicsDto, {
+      characteristics: [{ name: ' ', value: '' }],
+    });
+
+    const errors = await validate(dto);
+
+    expect(errors).not.toHaveLength(0);
   });
 });

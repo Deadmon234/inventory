@@ -7,10 +7,12 @@ export class EmailService {
   readonly isConfigured: boolean;
   private readonly transporter: Transporter | null;
   private readonly sender: string;
+  private readonly replyTo: string | undefined;
 
   constructor(config: ConfigService) {
     const host = config.get<string>('SMTP_HOST')?.trim();
     const sender = config.get<string>('MAIL_FROM')?.trim();
+    const replyTo = config.get<string>('MAIL_REPLY_TO')?.trim();
     const username = config.get<string>('SMTP_USER')?.trim();
     const password = config.get<string>('SMTP_PASSWORD');
     const portValue = config.get<string>('SMTP_PORT') ?? '587';
@@ -24,6 +26,7 @@ export class EmailService {
     }
 
     this.sender = sender ?? '';
+    this.replyTo = replyTo || undefined;
     this.isConfigured = Boolean(host && sender);
     this.transporter =
       host && sender
@@ -38,7 +41,12 @@ export class EmailService {
         : null;
   }
 
-  async send(recipient: string, subject: string, text: string): Promise<void> {
+  async send(
+    recipient: string,
+    subject: string,
+    text: string,
+    html?: string,
+  ): Promise<void> {
     if (!this.transporter || !this.isConfigured) {
       throw new Error('SMTP is not configured.');
     }
@@ -48,6 +56,8 @@ export class EmailService {
       to: recipient,
       subject,
       text,
+      ...(html ? { html } : {}),
+      ...(this.replyTo ? { replyTo: this.replyTo } : {}),
     });
   }
 }

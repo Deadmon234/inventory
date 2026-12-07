@@ -16,11 +16,16 @@ describe('MaintenanceService', () => {
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(),
       aggregate: vi.fn(),
     },
-    equipment: { findUnique: vi.fn(), findMany: vi.fn() },
+    equipment: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+    },
     incident: { findFirst: vi.fn(), findMany: vi.fn() },
     user: { findFirst: vi.fn(), findMany: vi.fn() },
     auditLog: { findMany: vi.fn(), create: vi.fn() },
@@ -61,7 +66,7 @@ describe('MaintenanceService', () => {
     ).resolves.toEqual({ items: [], page: 1, pageSize: 5, total: 0 });
     expect(prisma.maintenanceRecord.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { technicianId: technician.id },
+        where: { technicianId: technician.id, deletedAt: null },
       }),
     );
   });
@@ -90,7 +95,7 @@ describe('MaintenanceService', () => {
   });
 
   it('creates a planned intervention and writes an audit event', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
     });
@@ -140,7 +145,7 @@ describe('MaintenanceService', () => {
   });
 
   it('rejects archived equipment, mismatched incidents and invalid technicians', async () => {
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ARCHIVED',
     });
@@ -156,7 +161,7 @@ describe('MaintenanceService', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
 
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       id: 'equipment-id',
       administrativeStatus: 'ACTIVE',
     });
@@ -191,7 +196,7 @@ describe('MaintenanceService', () => {
   });
 
   it('starts planned interventions and records the status transition', async () => {
-    prisma.maintenanceRecord.findUnique
+    prisma.maintenanceRecord.findFirst
       .mockResolvedValueOnce({
         id: 'maintenance-id',
         equipmentId: 'equipment-id',
@@ -207,7 +212,7 @@ describe('MaintenanceService', () => {
         equipment: { code: 'EQ-001' },
       });
     prisma.maintenanceRecord.updateMany.mockResolvedValue({ count: 1 });
-    prisma.equipment.findUnique.mockResolvedValue({
+    prisma.equipment.findFirst.mockResolvedValue({
       operatingStatus: 'FUNCTIONAL',
     });
 
@@ -224,6 +229,7 @@ describe('MaintenanceService', () => {
           id: 'maintenance-id',
           status: 'PLANNED',
           technicianId: technician.id,
+          deletedAt: null,
         },
         data: expect.objectContaining({
           status: 'IN_PROGRESS',
@@ -245,7 +251,7 @@ describe('MaintenanceService', () => {
   });
 
   it('rejects invalid transitions and changes by another technician', async () => {
-    prisma.maintenanceRecord.findUnique.mockResolvedValue({
+    prisma.maintenanceRecord.findFirst.mockResolvedValue({
       id: 'maintenance-id',
       status: 'PLANNED',
       technicianId: technician.id,
@@ -269,7 +275,7 @@ describe('MaintenanceService', () => {
   });
 
   it('returns history and restricts details to the assigned technician', async () => {
-    prisma.maintenanceRecord.findUnique.mockResolvedValue({
+    prisma.maintenanceRecord.findFirst.mockResolvedValue({
       id: 'maintenance-id',
       technicianId: technician.id,
       history: undefined,
@@ -284,7 +290,7 @@ describe('MaintenanceService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.auditLog.findMany).not.toHaveBeenCalled();
 
-    prisma.maintenanceRecord.findUnique.mockResolvedValue({
+    prisma.maintenanceRecord.findFirst.mockResolvedValue({
       id: 'maintenance-id',
       technicianId: technician.id,
     });
@@ -297,7 +303,7 @@ describe('MaintenanceService', () => {
   });
 
   it('allows only administrators to reassign an active intervention', async () => {
-    prisma.maintenanceRecord.findUnique.mockResolvedValue({
+    prisma.maintenanceRecord.findFirst.mockResolvedValue({
       id: 'maintenance-id',
       status: 'IN_PROGRESS',
       technicianId: 'previous-technician',
@@ -312,7 +318,7 @@ describe('MaintenanceService', () => {
 
     prisma.user.findFirst.mockResolvedValue({ id: technician.id });
     prisma.maintenanceRecord.updateMany.mockResolvedValue({ count: 1 });
-    prisma.maintenanceRecord.findUnique.mockResolvedValueOnce({
+    prisma.maintenanceRecord.findFirst.mockResolvedValueOnce({
       id: 'maintenance-id',
       status: 'IN_PROGRESS',
       technicianId: 'previous-technician',
@@ -334,7 +340,7 @@ describe('MaintenanceService', () => {
   });
 
   it('rejects missing interventions', async () => {
-    prisma.maintenanceRecord.findUnique.mockResolvedValue(null);
+    prisma.maintenanceRecord.findFirst.mockResolvedValue(null);
     await expect(
       service.getById('missing-id', admin),
     ).rejects.toBeInstanceOf(NotFoundException);

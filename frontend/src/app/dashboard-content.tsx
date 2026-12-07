@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icon";
 import {
+  TrashRowAction,
+  TrashSelectionActions,
+} from "@/components/trash-actions";
+import {
   ApiError,
   clearSession,
   getAccessToken,
@@ -45,6 +49,7 @@ type DashboardSummary = {
   recentActivities: DashboardActivity[];
 };
 
+// Convertit les statuts techniques en libellés et couleurs d’interface.
 const equipmentStatuses: Record<string, { label: string; tone: string }> = {
   FUNCTIONAL: { label: "Disponible", tone: "green" },
   DEFECTIVE: { label: "Défectueux", tone: "orange" },
@@ -54,6 +59,7 @@ const equipmentStatuses: Record<string, { label: string; tone: string }> = {
 
 const numberFormat = new Intl.NumberFormat("fr-FR");
 
+// Formate l’horodatage des événements récents.
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "short",
@@ -61,6 +67,7 @@ function formatDate(value: string): string {
   }).format(new Date(value));
 }
 
+// Charge les indicateurs, l’activité récente et les équipements du tableau de bord.
 export default function DashboardContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -70,7 +77,10 @@ export default function DashboardContent() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  // Rafraîchit les données à la connexion et après une restauration/suppression.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -97,8 +107,9 @@ export default function DashboardContent() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [refreshVersion, token]);
 
+  // Construit le graphique circulaire à partir de la répartition des statuts.
   const chartBackground = useMemo(() => {
     if (!summary) return "#edf0ed";
     const values = [
@@ -120,6 +131,7 @@ export default function DashboardContent() {
     return `conic-gradient(${stops.join(", ")})`;
   }, [summary]);
 
+  // Prépare les cartes synthétiques sans répéter la mise en forme dans le JSX.
   const metrics = summary
     ? [
         {
@@ -167,9 +179,22 @@ export default function DashboardContent() {
         },
       ]
     : [];
+  const recentEquipments = summary?.recentEquipments ?? [];
+  const allRecentSelected =
+    recentEquipments.length > 0 &&
+    recentEquipments.every((equipment) =>
+      selectedIds.includes(equipment.id),
+    );
+
+  // Retire les éléments traités de la sélection puis recharge le résumé.
+  function refreshAfterTrash(ids: string[]) {
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    setRefreshVersion((version) => version + 1);
+  }
 
   return (
     <div className="dashboard-content">
+      {/* En-tête avec accès direct aux rapports et à l’inventaire. */}
       <section className="welcome-row">
         <div>
           <div className="eyebrow">VOTRE PARC, EN UN COUP D’ŒIL</div>
@@ -196,6 +221,7 @@ export default function DashboardContent() {
       )}
       {error && <div className="inventory-error" role="alert">{error}</div>}
 
+      {/* Cartes des indicateurs clés du parc. */}
       <section className="metric-grid" aria-label="Indicateurs clés">
         {metrics.map((metric) => {
           const content = (
@@ -220,6 +246,7 @@ export default function DashboardContent() {
         })}
       </section>
 
+      {/* Vue détaillée des statuts et des dernières opérations enregistrées. */}
       <section className="overview-grid">
         <article className="panel status-panel">
           <div className="panel-heading">
@@ -296,16 +323,26 @@ export default function DashboardContent() {
         </article>
       </section>
 
+      {/* Tableau des équipements récents avec sélection pour actions groupées. */}
       <section className="panel equipment-panel" id="equipment-list">
         <div className="panel-heading equipment-heading">
           <div><h2>Équipements récemment modifiés</h2><p>Dernières fiches mises à jour dans l’inventaire.</p></div>
           <Link className="text-link" href="/inventory">Tout l’inventaire <Icon name="arrow" size={15} /></Link>
         </div>
+        {selectedIds.length > 0 && (
+          <TrashSelectionActions
+            type="EQUIPMENT"
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            onComplete={refreshAfterTrash}
+            disabled={loading}
+          />
+        )}
         <div className="table-scroll">
           <table className="equipment-table">
-            <thead><tr><th>ÉQUIPEMENT</th><th>EMPLACEMENT</th><th>STATUT</th><th>CODE</th></tr></thead>
+            <thead><tr><th scope="col" className="inventory-selection-column"><input type="checkbox" aria-label="Sélectionner tous les équipements affichés" checked={allRecentSelected} disabled={loading || recentEquipments.length === 0} onChange={(event) => setSelectedIds(event.target.checked ? recentEquipments.map((equipment) => equipment.id) : [])} /></th><th>ÉQUIPEMENT</th><th>EMPLACEMENT</th><th>STATUT</th><th>CODE</th><th>ACTIONS</th></tr></thead>
             <tbody>
-              {summary?.recentEquipments.map((equipment) => {
+              {recentEquipments.map((equipment) => {
                 const status = equipment.hasActiveAssignment
                   ? { label: "Affecté", tone: "blue" }
                   : equipmentStatuses[equipment.operatingStatus] ?? {
@@ -313,7 +350,8 @@ export default function DashboardContent() {
                       tone: "neutral",
                     };
                 return (
-                  <tr key={equipment.id}>
+                  <tr key={equipment.id} className={selectedIds.includes(equipment.id) ? "inventory-selected-row" : undefined}>
+                    <td className="inventory-selection-column"><input type="checkbox" aria-label={`Sélectionner ${equipment.name}`} checked={selectedIds.includes(equipment.id)} disabled={loading} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, equipment.id] : ids.filter((id) => id !== equipment.id))} /></td>
                     <td>
                       <div className="equipment-name-cell">
                         <div className="equipment-avatar avatar-mint">{equipment.code.slice(-2)}</div>
@@ -326,13 +364,14 @@ export default function DashboardContent() {
                     <td>{equipment.location?.name ?? "—"}</td>
                     <td><span className={`status-pill status-${status.tone}`}><i />{status.label}</span></td>
                     <td className="asset-code">{equipment.code}</td>
+                    <td><TrashRowAction type="EQUIPMENT" id={equipment.id} onComplete={() => refreshAfterTrash([equipment.id])} /></td>
                   </tr>
                 );
               })}
               {!loading && summary?.recentEquipments.length === 0 && (
-                <tr><td className="inventory-empty" colSpan={4}>Aucun équipement actif.</td></tr>
+                <tr><td className="inventory-empty" colSpan={6}>Aucun équipement actif.</td></tr>
               )}
-              {token && loading && <tr><td className="inventory-empty" colSpan={4}>Chargement…</td></tr>}
+              {token && loading && <tr><td className="inventory-empty" colSpan={6}>Chargement…</td></tr>}
             </tbody>
           </table>
         </div>

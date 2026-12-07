@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+// import Script from "next/script";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, requestApi, saveSession } from "@/lib/api";
@@ -10,6 +11,36 @@ import type { LoginResponse } from "@/lib/api";
 import { Icon } from "@/components/icon";
 import { defaultPathForRole } from "@/lib/permissions";
 
+/*
+type GoogleCredentialResponse = { credential?: string };
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (options: {
+            client_id: string;
+            callback: (response: GoogleCredentialResponse) => void;
+          }) => void;
+          renderButton: (
+            element: HTMLElement,
+            options: {
+              theme: "outline";
+              size: "large";
+              text: "continue_with";
+              shape: "rectangular";
+              width: number;
+            },
+          ) => void;
+        };
+      };
+    };
+  }
+}
+*/
+
+// Authentifie l’utilisateur puis l’oriente vers la première page autorisée.
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -17,7 +48,12 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /*
+  const handleGoogleCredential = ...
+  useEffect(() => { ... });
+  */
 
+  // Valide la réponse API, mémorise la session et affiche les erreurs utiles.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -49,6 +85,7 @@ export default function LoginPage() {
   return (
     <main className="login-page">
       <div className="login-layout">
+        {/* Présentation de PEEX Inventory et aperçu visuel du parc. */}
         <section className="login-showcase" aria-label="Présentation de PEEX Inventory">
           <Link className="login-brand" href="/" aria-label="PEEX Inventory, accueil">
             <Image src="/peexit_logo.jpg" width={112} height={48} alt="PEEX" priority />
@@ -84,6 +121,7 @@ export default function LoginPage() {
           </div>
         </section>
 
+        {/* Formulaire de connexion et accès à la récupération du mot de passe. */}
         <section className="login-panel">
           <div className="login-panel-top">
             <span className="login-lock"><Icon name="assignment" size={15} /> Accès sécurisé</span>
@@ -138,6 +176,8 @@ export default function LoginPage() {
           <div className="login-recovery-link">
             <Link href="/forgot-password">Mot de passe oublié ?</Link>
           </div>
+
+          {/* Connexion avec Google désactivée. */}
 
           <div className="login-security-note">
             <span className="login-security-icon"><Icon name="assignment" size={15} /></span>

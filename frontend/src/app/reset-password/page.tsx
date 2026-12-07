@@ -8,6 +8,7 @@ type ResetPasswordSearchParams = {
   searchParams: Promise<{ token?: string | string[] }>;
 };
 
+// Attend la résolution des paramètres avant de rendre le formulaire de reset.
 export default function ResetPasswordPage({
   searchParams,
 }: ResetPasswordSearchParams) {
@@ -28,6 +29,7 @@ export default function ResetPasswordPage({
   );
 }
 
+// Extrait le jeton de l’URL, vérifie les saisies et soumet le nouveau mot de passe.
 function ResetPasswordForm({ searchParams }: ResetPasswordSearchParams) {
   const search = use(searchParams);
   const token = typeof search.token === "string" ? search.token : "";
@@ -37,6 +39,7 @@ function ResetPasswordForm({ searchParams }: ResetPasswordSearchParams) {
   const [completed, setCompleted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // Refuse un lien ou une confirmation invalide avant d’appeler l’API.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -90,6 +93,7 @@ function ResetPasswordForm({ searchParams }: ResetPasswordSearchParams) {
             par e-mail ne peut être utilisé qu’une seule fois.
           </p>
         </div>
+        {/* Présente le succès, l’absence de jeton ou le formulaire selon l’état. */}
         {completed ? (
           <div className="login-form">
             <p className="login-success" role="status">

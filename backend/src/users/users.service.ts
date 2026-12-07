@@ -4,9 +4,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { hash } from 'bcryptjs';
+import { createHash, randomBytes } from 'node:crypto';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { PASSWORD_RESET_TTL_MS } from '../auth/auth.constants.js';
+import { EmailOutboxService } from '../email/email-outbox.service.js';
+import {
+  createWelcomeEmail,
+  getRoleDisplayLabel,
+} from '../email/welcome-email.js';
 import { APP_ROLES } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -25,10 +33,14 @@ const USER_SELECT = {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emailOutbox: EmailOutboxService,
+    private readonly config: ConfigService,
+  ) {}
 
   async list(query: ListUsersDto) {
-    const where: Prisma.UserWhereInput = {};
+    const where: Prisma.UserWhereInput = { deletedAt: null };
     if (query.role) where.role = { name: query.role };
     if (query.q?.trim()) {
       where.email = { contains: query.q.trim(), mode: 'insensitive' };
@@ -66,7 +78,21 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto, actor: AuthenticatedUser) {
-    const passwordHash = await hash(dto.password, 12);
+    const passwordHash = await hash(randomBytes(32).toString('base64url'), 12);
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+    const resetUrl = new URL(
+      '/reset-password',
+      this.config.getOrThrow<string>('FRONTEND_URL'),
+    );
+    resetUrl.searchParams.set('token', token);
+    const welcomeEmail = createWelcomeEmail({
+      kind: 'USER',
+      role: dto.role,
+      frontendUrl: this.config.getOrThrow<string>('FRONTEND_URL'),
+      setupUrl: resetUrl.toString(),
+    });
     try {
       return await this.prisma.$transaction(async (transaction) => {
         const user = await transaction.user.create({
@@ -77,6 +103,32 @@ export class UsersService {
           },
           select: USER_SELECT,
         });
+        await transaction.passwordResetToken.create({
+          data: {
+            userId: user.id,
+            tokenHash,
+            expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+          },
+        });
+        await transaction.notification.create({
+          data: {
+            userId: user.id,
+            deduplicationKey: `WELCOME:USER:${user.id}`,
+            title: 'Bienvenue sur PEEX Inventory',
+            message: `Votre compte a été créé avec le rôle ${getRoleDisplayLabel(dto.role)}. Consultez votre e-mail pour définir votre mot de passe.`,
+            entityType: 'ACCOUNT',
+            entityId: user.id,
+          },
+        });
+        await this.emailOutbox.enqueue(transaction, [
+          {
+            userId: user.id,
+            recipient: user.email,
+            purpose: 'ACCOUNT_SETUP',
+            deduplicationKey: `ACCOUNT_SETUP:${tokenHash}`,
+            ...welcomeEmail,
+          },
+        ]);
         await transaction.auditLog.create({
           data: {
             userId: actor.id,
@@ -114,8 +166,8 @@ export class UsersService {
     dto: UpdateUserDto,
     actor: AuthenticatedUser,
   ) {
-    const current = await this.prisma.user.findUnique({
-      where: { id },
+    const current = await this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
       select: { id: true, email: true, active: true, role: { select: { name: true } } },
     });
     if (!current) throw new NotFoundException('Utilisateur introuvable.');
@@ -143,7 +195,11 @@ export class UsersService {
       (nextRole !== 'ADMIN' || !nextActive)
     ) {
       const activeAdmins = await this.prisma.user.count({
-        where: { active: true, role: { name: 'ADMIN' } },
+        where: {
+          active: true,
+          deletedAt: null,
+          role: { name: 'ADMIN' },
+        },
       });
       if (activeAdmins <= 1) {
         throw new ConflictException(

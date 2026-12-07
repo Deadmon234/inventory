@@ -91,7 +91,21 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
         });
         if (claimed.count !== 1) continue;
 
-        if (message.purpose === 'PASSWORD_RESET') {
+        if (
+          message.purpose === 'PASSWORD_RESET' ||
+          message.purpose === 'ACCOUNT_SETUP'
+        ) {
+          if (!message.userId) {
+            await this.prisma.emailOutbox.update({
+              where: { id: message.id },
+              data: {
+                status: 'FAILED',
+                lockedAt: null,
+                lastError: 'PASSWORD_RESET_LINK_EXPIRED',
+              },
+            });
+            continue;
+          }
           const resetToken = await this.prisma.passwordResetToken.findUnique({
             where: { userId: message.userId },
             select: { tokenHash: true, expiresAt: true },
@@ -100,7 +114,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
             !resetToken ||
             resetToken.expiresAt <= new Date() ||
             message.deduplicationKey !==
-              `PASSWORD_RESET:${resetToken.tokenHash}`
+              `${message.purpose}:${resetToken.tokenHash}`
           ) {
             await this.prisma.emailOutbox.update({
               where: { id: message.id },
@@ -115,11 +129,20 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
         }
 
         try {
-          await this.email.send(
-            message.recipient,
-            message.subject,
-            message.text,
-          );
+          if (message.html) {
+            await this.email.send(
+              message.recipient,
+              message.subject,
+              message.text,
+              message.html,
+            );
+          } else {
+            await this.email.send(
+              message.recipient,
+              message.subject,
+              message.text,
+            );
+          }
           await this.prisma.emailOutbox.update({
             where: { id: message.id },
             data: {

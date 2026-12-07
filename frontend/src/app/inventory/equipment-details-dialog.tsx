@@ -16,6 +16,7 @@ const administrativeStatusLabels: Record<string, string> = {
   ARCHIVED: "Archivé",
 };
 
+// Formate les dates nullable de la fiche en français.
 function formatDate(value: string | null | undefined): string {
   if (!value) return "Non renseignée";
   const date = new Date(value);
@@ -24,12 +25,14 @@ function formatDate(value: string | null | undefined): string {
     : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date);
 }
 
+// Remplace les valeurs absentes par une mention uniforme.
 function formatValue(value: string | number | null | undefined): string {
   return value === null || value === undefined || value === ""
     ? "Non renseigné"
     : String(value);
 }
 
+// Affiche les informations de l’équipement sans autoriser leur modification.
 export function EquipmentDetailsDialog({
   equipment,
   onClose,
@@ -39,6 +42,7 @@ export function EquipmentDetailsDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  // Ouvre la boîte native à l’affichage et la ferme au démontage.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -47,6 +51,7 @@ export function EquipmentDetailsDialog({
     };
   }, []);
 
+  // Prépare une liste unique des caractéristiques générales à afficher.
   const fields: [string, string][] = [
     ["Code inventaire", equipment.code],
     ["Catégorie", equipment.category.name],
@@ -66,7 +71,7 @@ export function EquipmentDetailsDialog({
     ["Département", equipment.department?.name ?? "Non renseigné"],
     ["Emplacement", equipment.location?.name ?? "Non renseigné"],
     ["Date d’acquisition", formatDate(equipment.acquisitionDate)],
-    ["Fournisseur", formatValue(equipment.supplier)],
+    ["Propriétaire", formatValue(equipment.owner)],
     ["Prix d’acquisition", formatValue(equipment.acquisitionPrice)],
     [
       "Garantie (mois)",
@@ -91,6 +96,7 @@ export function EquipmentDetailsDialog({
       ref={dialogRef}
     >
       <div className="inventory-dialog-form">
+        {/* Identité de l’équipement et fermeture du dialogue. */}
         <header className="inventory-dialog-header">
           <div>
             <span className="eyebrow">FICHE DU PATRIMOINE</span>
@@ -109,6 +115,7 @@ export function EquipmentDetailsDialog({
             ×
           </button>
         </header>
+        {/* Description, caractéristiques normalisées et commentaire de suivi. */}
         <div className="inventory-dialog-body equipment-details-body">
           <section className="equipment-details-description">
             <h3>Description</h3>
@@ -122,6 +129,24 @@ export function EquipmentDetailsDialog({
               </div>
             ))}
           </div>
+          <section className="equipment-details-description">
+            <h3>Caractéristiques supplémentaires</h3>
+            {equipment.characteristics.length === 0 ? (
+              <p>Aucune caractéristique ajoutée.</p>
+            ) : (
+              <div className="equipment-characteristics-grid">
+                {equipment.characteristics.map((characteristic) => (
+                  <div
+                    className="equipment-detail-item"
+                    key={characteristic.id}
+                  >
+                    <span>{characteristic.name}</span>
+                    <strong>{characteristic.value}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
           <section className="equipment-details-description">
             <h3>Commentaire de suivi</h3>
             <p>{equipment.comment || "Aucun commentaire."}</p>

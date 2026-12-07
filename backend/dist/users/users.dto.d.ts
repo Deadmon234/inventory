@@ -7,7 +7,6 @@ export declare class ListUsersDto {
 }
 export declare class CreateUserDto {
     email: string;
-    password: string;
     role: (typeof APP_ROLES)[number];
 }
 export declare class UpdateUserDto {

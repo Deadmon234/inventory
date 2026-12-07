@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const ACTIVE_ASSIGNMENT_FILTER = {
     status: 'ACTIVE',
     returnedAt: null,
+    deletedAt: null,
 };
 const EQUIPMENT_DETAIL_SELECT = {
     id: true,
@@ -23,7 +24,7 @@ const EQUIPMENT_DETAIL_SELECT = {
     serialNumber: true,
     description: true,
     acquisitionDate: true,
-    supplier: true,
+    owner: true,
     acquisitionPrice: true,
     warrantyMonths: true,
     operatingStatus: true,
@@ -32,6 +33,10 @@ const EQUIPMENT_DETAIL_SELECT = {
     locationId: true,
     lastVerifiedAt: true,
     comment: true,
+    characteristics: {
+        select: { id: true, name: true, value: true },
+        orderBy: { name: 'asc' },
+    },
     category: { select: { id: true, name: true } },
     department: { select: { id: true, name: true } },
     location: { select: { id: true, name: true } },
@@ -42,8 +47,8 @@ let EquipmentsService = class EquipmentsService {
         this.prisma = prisma;
     }
     async getById(id) {
-        const equipment = await this.prisma.equipment.findUnique({
-            where: { id },
+        const equipment = await this.prisma.equipment.findFirst({
+            where: { id, deletedAt: null },
             select: EQUIPMENT_DETAIL_SELECT,
         });
         if (!equipment) {
@@ -54,9 +59,12 @@ let EquipmentsService = class EquipmentsService {
     async create(dto) {
         await this.validateReferences(dto);
         try {
+            const [{ value }] = await this.prisma.$queryRaw `
+        SELECT nextval('equipment_inventory_code_seq') AS value
+      `;
             return await this.prisma.equipment.create({
                 data: {
-                    code: dto.code.trim(),
+                    code: `PEEX-${value.toString().padStart(5, '0')}`,
                     name: dto.name.trim(),
                     categoryId: dto.categoryId,
                     brand: dto.brand?.trim() || null,
@@ -66,7 +74,7 @@ let EquipmentsService = class EquipmentsService {
                     acquisitionDate: dto.acquisitionDate
                         ? new Date(dto.acquisitionDate)
                         : null,
-                    supplier: dto.supplier?.trim() || null,
+                    owner: dto.owner?.trim() || null,
                     acquisitionPrice: dto.acquisitionPrice ?? null,
                     warrantyMonths: dto.warrantyMonths ?? null,
                     operatingStatus: dto.operatingStatus ?? 'FUNCTIONAL',
@@ -85,8 +93,8 @@ let EquipmentsService = class EquipmentsService {
         if (Object.values(dto).every((value) => value === undefined)) {
             throw new BadRequestException('Aucune modification à enregistrer.');
         }
-        const current = await this.prisma.equipment.findUnique({
-            where: { id },
+        const current = await this.prisma.equipment.findFirst({
+            where: { id, deletedAt: null },
             select: {
                 id: true,
                 administrativeStatus: true,
@@ -125,8 +133,8 @@ let EquipmentsService = class EquipmentsService {
                 ? new Date(dto.acquisitionDate)
                 : null;
         }
-        if (dto.supplier !== undefined) {
-            data.supplier = dto.supplier?.trim() || null;
+        if (dto.owner !== undefined) {
+            data.owner = dto.owner?.trim() || null;
         }
         if (dto.acquisitionPrice !== undefined) {
             data.acquisitionPrice = dto.acquisitionPrice;
@@ -173,8 +181,8 @@ let EquipmentsService = class EquipmentsService {
         }
     }
     async archive(id) {
-        const current = await this.prisma.equipment.findUnique({
-            where: { id },
+        const current = await this.prisma.equipment.findFirst({
+            where: { id, deletedAt: null },
             select: {
                 id: true,
                 administrativeStatus: true,
@@ -205,9 +213,50 @@ let EquipmentsService = class EquipmentsService {
             this.throwPersistenceError(error);
         }
     }
+    async updateCharacteristics(id, dto) {
+        const current = await this.prisma.equipment.findFirst({
+            where: { id, deletedAt: null },
+            select: { id: true, administrativeStatus: true },
+        });
+        if (!current) {
+            throw new NotFoundException('Équipement introuvable.');
+        }
+        if (current.administrativeStatus === 'ARCHIVED') {
+            throw new ConflictException('Un équipement archivé ne peut pas être modifié.');
+        }
+        const characteristics = dto.characteristics.map(({ name, value }) => ({
+            name: name.trim(),
+            value: value.trim(),
+        }));
+        const names = characteristics.map(({ name }) => name.toLowerCase());
+        if (new Set(names).size !== names.length) {
+            throw new BadRequestException('Chaque caractéristique doit avoir un nom unique.');
+        }
+        try {
+            return await this.prisma.equipment.update({
+                where: { id },
+                data: {
+                    characteristics: {
+                        deleteMany: {},
+                        create: characteristics,
+                    },
+                },
+                select: EQUIPMENT_DETAIL_SELECT,
+            });
+        }
+        catch (error) {
+            const code = typeof error === 'object' && error !== null && 'code' in error
+                ? error.code
+                : undefined;
+            if (code === 'P2002') {
+                throw new BadRequestException('Chaque caractéristique doit avoir un nom unique.');
+            }
+            this.throwPersistenceError(error);
+        }
+    }
     async unarchive(id) {
-        const current = await this.prisma.equipment.findUnique({
-            where: { id },
+        const current = await this.prisma.equipment.findFirst({
+            where: { id, deletedAt: null },
             select: { id: true, administrativeStatus: true },
         });
         if (!current) {
@@ -245,6 +294,7 @@ let EquipmentsService = class EquipmentsService {
                     operatingStatus: true,
                     administrativeStatus: true,
                     lastVerifiedAt: true,
+                    characteristics: { select: { id: true }, take: 1 },
                     category: { select: { id: true, name: true } },
                     location: { select: { id: true, name: true } },
                     assignments: {
@@ -266,6 +316,7 @@ let EquipmentsService = class EquipmentsService {
                 operatingStatus: equipment.operatingStatus,
                 administrativeStatus: equipment.administrativeStatus,
                 lastVerifiedAt: equipment.lastVerifiedAt,
+                hasCharacteristics: equipment.characteristics.length > 0,
                 category: equipment.category,
                 location: equipment.location,
                 hasActiveAssignment: equipment.assignments.length > 0,
@@ -278,17 +329,17 @@ let EquipmentsService = class EquipmentsService {
     async getFilters() {
         const [categories, departments, locations] = await Promise.all([
             this.prisma.category.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 select: { id: true, name: true },
                 orderBy: { name: 'asc' },
             }),
             this.prisma.department.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 select: { id: true, name: true },
                 orderBy: { name: 'asc' },
             }),
             this.prisma.location.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 select: { id: true, name: true },
                 orderBy: { name: 'asc' },
             }),
@@ -296,7 +347,10 @@ let EquipmentsService = class EquipmentsService {
         return { categories, departments, locations };
     }
     async getSummary() {
-        const activeEquipment = { administrativeStatus: 'ACTIVE' };
+        const activeEquipment = {
+            administrativeStatus: 'ACTIVE',
+            deletedAt: null,
+        };
         const [equipmentCount, availableCount, assignedCount, maintenanceCount, outOfServiceCount] = await Promise.all([
             this.prisma.equipment.count({ where: activeEquipment }),
             this.prisma.equipment.count({
@@ -333,6 +387,7 @@ let EquipmentsService = class EquipmentsService {
     buildWhere(query) {
         const where = {
             administrativeStatus: query.administrativeStatus ?? 'ACTIVE',
+            deletedAt: null,
         };
         if (query.categoryId) {
             where.categoryId = query.categoryId;
@@ -373,7 +428,7 @@ let EquipmentsService = class EquipmentsService {
     async validateReferences(dto, current) {
         if (dto.categoryId && dto.categoryId !== current?.categoryId) {
             const category = await this.prisma.category.findFirst({
-                where: { id: dto.categoryId, active: true },
+                where: { id: dto.categoryId, active: true, deletedAt: null },
                 select: { id: true },
             });
             if (!category) {
@@ -382,7 +437,7 @@ let EquipmentsService = class EquipmentsService {
         }
         if (dto.departmentId && dto.departmentId !== current?.departmentId) {
             const department = await this.prisma.department.findFirst({
-                where: { id: dto.departmentId, active: true },
+                where: { id: dto.departmentId, active: true, deletedAt: null },
                 select: { id: true },
             });
             if (!department) {
@@ -391,7 +446,7 @@ let EquipmentsService = class EquipmentsService {
         }
         if (dto.locationId && dto.locationId !== current?.locationId) {
             const location = await this.prisma.location.findFirst({
-                where: { id: dto.locationId, active: true },
+                where: { id: dto.locationId, active: true, deletedAt: null },
                 select: { id: true },
             });
             if (!location) {

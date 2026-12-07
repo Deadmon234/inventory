@@ -7,7 +7,7 @@ declare class EquipmentOptionalFieldsDto {
     serialNumber?: string | null;
     description?: string | null;
     acquisitionDate?: string | null;
-    supplier?: string | null;
+    owner?: string | null;
     acquisitionPrice?: number | null;
     warrantyMonths?: number | null;
     operatingStatus?: (typeof EQUIPMENT_OPERATING_STATUSES)[number];
@@ -16,7 +16,6 @@ declare class EquipmentOptionalFieldsDto {
     comment?: string | null;
 }
 export declare class CreateEquipmentDto extends EquipmentOptionalFieldsDto {
-    code: string;
     name: string;
     categoryId: string;
 }
@@ -24,6 +23,13 @@ export declare class UpdateEquipmentDto extends EquipmentOptionalFieldsDto {
     code?: string;
     name?: string;
     categoryId?: string;
+}
+export declare class EquipmentCharacteristicDto {
+    name: string;
+    value: string;
+}
+export declare class UpdateEquipmentCharacteristicsDto {
+    characteristics: EquipmentCharacteristicDto[];
 }
 export declare class ListEquipmentsDto {
     page: number;

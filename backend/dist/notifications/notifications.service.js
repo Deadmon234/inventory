@@ -8,14 +8,18 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EmailOutboxService } from '../email/email-outbox.service.js';
+import { createBrandedEmail } from '../email/welcome-email.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 let NotificationsService = class NotificationsService {
     prisma;
     emailOutbox;
-    constructor(prisma, emailOutbox) {
+    config;
+    constructor(prisma, emailOutbox, config) {
         this.prisma = prisma;
         this.emailOutbox = emailOutbox;
+        this.config = config;
     }
     async publish(transaction, eventId, userIds, content) {
         const settings = await transaction.appSetting.findUniqueOrThrow({
@@ -27,6 +31,7 @@ let NotificationsService = class NotificationsService {
         const managers = await transaction.user.findMany({
             where: {
                 active: true,
+                deletedAt: null,
                 role: { name: { in: ['ADMIN', 'RESPONSABLE', 'SUPERVISEUR'] } },
             },
             select: { id: true },
@@ -34,16 +39,28 @@ let NotificationsService = class NotificationsService {
         const recipients = [...new Set([...managers.map(({ id }) => id), ...userIds])];
         if (recipients.length === 0)
             return;
+        const { personalizeRecipient = false, ...notificationContent } = content;
+        const recipientNames = personalizeRecipient
+            ? await this.findRecipientNames(transaction, recipients)
+            : new Map();
         const created = await transaction.notification.createManyAndReturn({
-            data: recipients.map((userId) => ({
-                userId,
-                deduplicationKey: `EVENT:${eventId}:${userId}`,
-                ...content,
-            })),
+            data: recipients.map((userId) => {
+                const recipientName = recipientNames.get(userId);
+                return {
+                    userId,
+                    deduplicationKey: `EVENT:${eventId}:${userId}`,
+                    ...notificationContent,
+                    message: personalizeRecipient && recipientName
+                        ? `Bonjour ${recipientName},\n\n${notificationContent.message}`
+                        : notificationContent.message,
+                };
+            }),
             skipDuplicates: true,
             select: { id: true, userId: true, title: true, message: true },
         });
-        await this.queueNotificationEmails(transaction, created);
+        await this.queueNotificationEmails(transaction, created, personalizeRecipient
+            ? { recipientNames, message: notificationContent.message }
+            : undefined);
     }
     async listForUser(userId) {
         await this.ensureOverdueReminders();
@@ -91,7 +108,11 @@ let NotificationsService = class NotificationsService {
             return;
         const today = new Date().toISOString().slice(0, 10);
         const overdue = await this.prisma.maintenanceRecord.findMany({
-            where: { status: 'PLANNED', plannedAt: { lt: new Date() } },
+            where: {
+                status: 'PLANNED',
+                plannedAt: { lt: new Date() },
+                deletedAt: null,
+            },
             select: {
                 id: true,
                 reference: true,
@@ -104,6 +125,7 @@ let NotificationsService = class NotificationsService {
         const managers = await this.prisma.user.findMany({
             where: {
                 active: true,
+                deletedAt: null,
                 role: { name: { in: ['ADMIN', 'RESPONSABLE', 'SUPERVISEUR'] } },
             },
             select: { id: true },
@@ -128,21 +150,37 @@ let NotificationsService = class NotificationsService {
             await this.queueNotificationEmails(transaction, created);
         });
     }
-    async queueNotificationEmails(transaction, notifications) {
+    async queueNotificationEmails(transaction, notifications, options) {
         if (notifications.length === 0)
             return;
         const users = await transaction.user.findMany({
             where: {
                 id: { in: [...new Set(notifications.map(({ userId }) => userId))] },
                 active: true,
+                deletedAt: null,
             },
             select: { id: true, email: true },
         });
         const emailByUserId = new Map(users.map(({ id, email }) => [id, email]));
+        const frontendUrl = this.config.getOrThrow('FRONTEND_URL');
         await this.emailOutbox.enqueue(transaction, notifications.flatMap((notification) => {
             const recipient = emailByUserId.get(notification.userId);
             if (!recipient)
                 return [];
+            const recipientName = options?.recipientNames.get(notification.userId);
+            const content = createBrandedEmail({
+                frontendUrl,
+                title: notification.title,
+                greeting: recipientName ? `Bonjour ${recipientName},` : 'Bonjour,',
+                paragraphs: [
+                    options?.message ?? notification.message,
+                    'Connectez-vous à PEEX Inventory pour consulter le détail.',
+                ],
+                action: {
+                    label: 'Voir mes notifications',
+                    url: new URL('/notifications', frontendUrl).toString(),
+                },
+            });
             return [
                 {
                     userId: notification.userId,
@@ -150,16 +188,54 @@ let NotificationsService = class NotificationsService {
                     purpose: 'NOTIFICATION',
                     deduplicationKey: `NOTIFICATION:${notification.id}`,
                     subject: notification.title,
-                    text: `${notification.title}\n\n${notification.message}\n\nConnectez-vous à PEEX Inventory pour consulter le détail.`,
+                    ...content,
                 },
             ];
         }));
+    }
+    async findRecipientNames(transaction, recipientIds) {
+        const users = await transaction.user.findMany({
+            where: { id: { in: recipientIds } },
+            select: { id: true, email: true },
+        });
+        if (users.length === 0)
+            return new Map();
+        const employees = await transaction.employee.findMany({
+            where: {
+                email: {
+                    in: users.map(({ email }) => email),
+                    mode: 'insensitive',
+                },
+                deletedAt: null,
+            },
+            select: { email: true, firstname: true, lastname: true },
+        });
+        const employeesByEmail = new Map();
+        for (const employee of employees) {
+            if (!employee.email)
+                continue;
+            const email = employee.email.toLowerCase();
+            const matches = employeesByEmail.get(email) ?? [];
+            matches.push(employee);
+            employeesByEmail.set(email, matches);
+        }
+        const names = new Map();
+        for (const user of users) {
+            const matches = employeesByEmail.get(user.email.toLowerCase()) ?? [];
+            if (matches.length !== 1)
+                continue;
+            const fullName = `${matches[0].firstname} ${matches[0].lastname}`.trim();
+            if (fullName)
+                names.set(user.id, fullName);
+        }
+        return names;
     }
 };
 NotificationsService = __decorate([
     Injectable(),
     __metadata("design:paramtypes", [PrismaService,
-        EmailOutboxService])
+        EmailOutboxService,
+        ConfigService])
 ], NotificationsService);
 export { NotificationsService };
 //# sourceMappingURL=notifications.service.js.map

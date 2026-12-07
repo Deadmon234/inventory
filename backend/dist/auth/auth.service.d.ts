@@ -10,8 +10,15 @@ export declare class AuthService {
     private readonly config;
     constructor(prisma: PrismaService, jwtService: JwtService, emailOutbox: EmailOutboxService, config: ConfigService);
     login(email: string, password: string): Promise<{
+        refreshToken: string;
         accessToken: string;
-        tokenType: string;
+        tokenType: "Bearer";
+        expiresIn: number;
+        user: AuthenticatedUser;
+    }>;
+    refresh(refreshToken: string): Promise<{
+        accessToken: string;
+        tokenType: "Bearer";
         expiresIn: number;
         user: AuthenticatedUser;
     }>;
@@ -23,4 +30,6 @@ export declare class AuthService {
         message: string;
     }>;
     private toAuthenticatedUser;
+    private createAccessSession;
+    private createSession;
 }

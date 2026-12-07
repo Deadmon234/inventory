@@ -17,6 +17,8 @@ export class LoginDto {
   password!: string;
 }
 
+// export class GoogleLoginDto { ... }
+
 export class ForgotPasswordDto {
   @IsEmail()
   @MaxLength(255)

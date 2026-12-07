@@ -6,6 +6,11 @@ import type { FormEvent } from "react";
 import { Icon, type IconName } from "@/components/icon";
 import { ModalDialog } from "@/components/modal-dialog";
 import {
+  TrashRowAction,
+  TrashSelectionActions,
+  type TrashType,
+} from "@/components/trash-actions";
+import {
   getAccessToken,
   getServerAccessToken,
   getServerSessionUser,
@@ -14,7 +19,13 @@ import {
   subscribeToSession,
 } from "@/lib/api";
 
-type ReferenceKind = "categories" | "departments" | "locations" | "employees";
+type PersonKind = "employees" | "interns";
+type ReferenceKind =
+  | "categories"
+  | "departments"
+  | "locations"
+  | PersonKind;
+type EmployeeType = "EMPLOYEE" | "STAGIAIRE";
 
 type NamedReference = {
   id: string;
@@ -31,6 +42,7 @@ type EmployeeReference = {
   lastname: string;
   email: string | null;
   phone: string | null;
+  type: EmployeeType;
   position: string | null;
   status: string;
   department: { id: string; name: string } | null;
@@ -59,6 +71,7 @@ type FormValues = {
   position: string;
 };
 
+// Valeurs initiales communes aux formulaires de références.
 const initialForm: FormValues = {
   name: "",
   description: "",
@@ -71,6 +84,7 @@ const initialForm: FormValues = {
   position: "",
 };
 
+// Fabrique un code lisible et garantit son unicité dans les références visibles.
 function getGeneratedCode(prefix: string, value: string, usedCodes: string[]) {
   const slug = value
     .normalize("NFD")
@@ -90,11 +104,13 @@ function getGeneratedCode(prefix: string, value: string, usedCodes: string[]) {
   }
 }
 
+// Libellés, icônes et types API propres à chaque rubrique de références.
 const kindLabels: Record<ReferenceKind, string> = {
   categories: "Catégories",
   departments: "Départements",
   locations: "Emplacements",
   employees: "Employés",
+  interns: "Stagiaires",
 };
 
 const kindSingularLabels: Record<ReferenceKind, string> = {
@@ -102,6 +118,15 @@ const kindSingularLabels: Record<ReferenceKind, string> = {
   departments: "département",
   locations: "emplacement",
   employees: "employé",
+  interns: "stagiaire",
+};
+
+const trashTypeByReference: Record<ReferenceKind, TrashType> = {
+  categories: "CATEGORY",
+  departments: "DEPARTMENT",
+  locations: "LOCATION",
+  employees: "EMPLOYEE",
+  interns: "EMPLOYEE",
 };
 
 const kindMeta: Record<
@@ -128,8 +153,28 @@ const kindMeta: Record<
     tone: "metric-icon-orange",
     text: "Personnes qui peuvent recevoir une affectation.",
   },
+  interns: {
+    icon: "users",
+    tone: "metric-icon-blue",
+    text: "Stagiaires pouvant recevoir une affectation.",
+  },
 };
 
+function isPersonKind(kind: ReferenceKind): kind is PersonKind {
+  return kind === "employees" || kind === "interns";
+}
+
+// Convertit le choix d’interface Employé/Stagiaire en valeur API.
+function employeeTypeForKind(kind: PersonKind): EmployeeType {
+  return kind === "interns" ? "STAGIAIRE" : "EMPLOYEE";
+}
+
+// Les stagiaires utilisent la même route API que les employés.
+function employeeApiKind(kind: ReferenceKind) {
+  return kind === "interns" ? "employees" : kind;
+}
+
+// Gère le répertoire des références et les opérations disponibles à ADMIN.
 export default function ReferencesContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -157,6 +202,8 @@ export default function ReferencesContent() {
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // Calcule le prochain code de référence à partir de la rubrique du formulaire.
   const generatedCode = (() => {
     if (formKind === "categories") {
       return getGeneratedCode(
@@ -186,6 +233,7 @@ export default function ReferencesContent() {
     );
   })();
 
+  // Charge les références uniquement pour un administrateur connecté.
   useEffect(() => {
     if (!token || !isAdmin) return;
     let cancelled = false;
@@ -213,6 +261,7 @@ export default function ReferencesContent() {
     };
   }, [isAdmin, token]);
 
+  // Met à jour un champ sans remplacer les autres valeurs saisies.
   function updateField<K extends keyof FormValues>(
     key: K,
     value: FormValues[K],
@@ -220,6 +269,7 @@ export default function ReferencesContent() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  // Initialise le formulaire pour une nouvelle référence.
   function openCreateForm() {
     setEditingId(null);
     setFormKind(kind);
@@ -230,11 +280,15 @@ export default function ReferencesContent() {
     setFormOpen(true);
   }
 
+  // Préremplit le formulaire correspondant au type de référence sélectionné.
   function editReference(id: string) {
     if (!references) return;
     setFormKind(kind);
-    if (kind === "employees") {
-      const employee = references.employees.find((item) => item.id === id);
+    if (isPersonKind(kind)) {
+      const employee = references.employees.find(
+        (item) =>
+          item.id === id && item.type === employeeTypeForKind(kind),
+      );
       if (!employee) return;
       setEditingId(id);
       setForm({
@@ -280,6 +334,7 @@ export default function ReferencesContent() {
     setFormOpen(true);
   }
 
+  // Ferme le formulaire et abandonne les valeurs non enregistrées.
   function cancelEdit() {
     setFormOpen(false);
     setEditingId(null);
@@ -287,12 +342,14 @@ export default function ReferencesContent() {
     setFormError(null);
   }
 
+  // Recharge les données après une création, modification ou activation.
   async function reloadReferences() {
     const updated = await requestApi<ReferenceData>("/api/references");
     if (!updated) throw new Error("Impossible de recharger les références.");
     setReferences(updated);
   }
 
+  // Construit le corps propre à la catégorie, au département, au lieu ou à la personne.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -321,13 +378,14 @@ export default function ReferencesContent() {
       };
     } else {
       body = {
+        type: employeeTypeForKind(formKind),
         matricule: editingId
           ? (references?.employees.find((item) => item.id === editingId)
               ?.matricule ?? generatedCode)
           : generatedCode,
         firstname: form.firstname,
         lastname: form.lastname,
-        email: form.email || null,
+        email: editingId ? form.email || null : form.email.trim(),
         phone: form.phone,
         departmentId: form.departmentId || null,
         position: form.position,
@@ -338,8 +396,8 @@ export default function ReferencesContent() {
     try {
       await requestApi(
         editingId
-          ? `/api/references/${formKind}/${editingId}`
-          : `/api/references/${formKind}`,
+          ? `/api/references/${employeeApiKind(formKind)}/${editingId}`
+          : `/api/references/${employeeApiKind(formKind)}`,
         {
           method: editingId ? "PATCH" : "POST",
           body: JSON.stringify(body),
@@ -352,7 +410,7 @@ export default function ReferencesContent() {
       setEditingId(null);
       setForm(initialForm);
       setNotice(
-        `${kindLabels[formKind]} : enregistrement ${wasEditing ? "mis à jour" : "créé"}.`,
+        `${kindLabels[formKind]} : enregistrement ${wasEditing ? "mis à jour" : "créé"}.${!wasEditing && isPersonKind(formKind) ? " Un e-mail de bienvenue a été placé dans la file d’envoi." : ""}`,
       );
       await reloadReferences();
     } catch (cause) {
@@ -370,12 +428,13 @@ export default function ReferencesContent() {
     }
   }
 
+  // Active ou désactive une référence sans supprimer son historique.
   async function setReferenceActive(id: string, active: boolean) {
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      await requestApi(`/api/references/${kind}/${id}/active`, {
+      await requestApi(`/api/references/${employeeApiKind(kind)}/${id}/active`, {
         method: "PATCH",
         body: JSON.stringify({ active }),
       });
@@ -394,6 +453,7 @@ export default function ReferencesContent() {
     }
   }
 
+  // Demande une session avant de présenter les références.
   if (!user) {
     return (
       <div className="dashboard-content management-page">
@@ -411,6 +471,7 @@ export default function ReferencesContent() {
     );
   }
 
+  // L’API limite aussi ces opérations au rôle ADMIN.
   if (!isAdmin) {
     return (
       <div className="dashboard-content management-page">
@@ -428,18 +489,25 @@ export default function ReferencesContent() {
     );
   }
 
+  // Normalise les différents modèles en lignes partageant les mêmes colonnes.
   const rows = (() => {
     if (!references) return [];
-    if (kind === "employees") {
-      return references.employees.map((employee) => ({
-        id: employee.id,
-        code: employee.matricule,
-        name: `${employee.firstname} ${employee.lastname}`,
-        details: [employee.position, employee.department?.name, employee.email]
-          .filter(Boolean)
-          .join(" · "),
-        active: employee.status === "ACTIVE",
-      }));
+    if (isPersonKind(kind)) {
+      return references.employees
+        .filter((employee) => employee.type === employeeTypeForKind(kind))
+        .map((employee) => ({
+          id: employee.id,
+          code: employee.matricule,
+          name: `${employee.firstname} ${employee.lastname}`,
+          details: [
+            employee.position,
+            employee.department?.name,
+            employee.email,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          active: employee.status === "ACTIVE",
+        }));
     }
     if (kind === "locations") {
       return references.locations.map((location) => ({
@@ -471,7 +539,28 @@ export default function ReferencesContent() {
       .includes(normalizedQuery);
   });
   const activeCount = rows.filter((row) => row.active).length;
+  const selectedVisibleIds = selectedIds.filter((id) =>
+    visibleRows.some((row) => row.id === id),
+  );
+  const allVisibleRowsSelected =
+    visibleRows.length > 0 &&
+    visibleRows.every((row) => selectedVisibleIds.includes(row.id));
 
+  // Actualise la liste après la mise en corbeille d’une ou plusieurs références.
+  function refreshAfterTrash(ids: string[]) {
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    void reloadReferences()
+      .then(() => setNotice("Élément placé dans la corbeille."))
+      .catch((cause: unknown) =>
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Impossible de recharger les références.",
+        ),
+      );
+  }
+
+  // Change de rubrique en réinitialisant filtres, formulaire et sélection.
   function selectKind(nextKind: ReferenceKind) {
     setKind(nextKind);
     setQuery("");
@@ -479,22 +568,29 @@ export default function ReferencesContent() {
     cancelEdit();
     setError(null);
     setNotice(null);
+    setSelectedIds([]);
   }
 
   function referenceCount(nextKind: ReferenceKind) {
     if (!references) return null;
+    if (isPersonKind(nextKind)) {
+      return references.employees.filter(
+        (employee) => employee.type === employeeTypeForKind(nextKind),
+      ).length;
+    }
     return references[nextKind].length;
   }
 
   return (
     <div className="dashboard-content management-page">
+      {/* Titre de la page et action d’ajout de la référence active. */}
       <section className="welcome-row">
         <div>
           <div className="eyebrow">DONNÉES DE RÉFÉRENCE</div>
           <h1>Références</h1>
           <p>
-            Catégories, départements, emplacements et employés utilisés dans
-            l’inventaire et les affectations.
+            Catégories, départements, emplacements, employés et stagiaires
+            utilisés dans l’inventaire et les affectations.
           </p>
         </div>
         <button
@@ -519,6 +615,7 @@ export default function ReferencesContent() {
         </div>
       )}
 
+      {/* Choix entre catégories, départements, lieux, employés et stagiaires. */}
       <section className="reference-directory" aria-label="Types de références">
         {(Object.keys(kindLabels) as ReferenceKind[]).map((value) => {
           const meta = kindMeta[value];
@@ -548,6 +645,7 @@ export default function ReferencesContent() {
         })}
       </section>
 
+      {/* Filtres, sélection multiple et tableau de la rubrique choisie. */}
       <section className="panel management-panel">
         <div className="inventory-panel-heading">
           <div>
@@ -566,7 +664,10 @@ export default function ReferencesContent() {
               type="search"
               value={query}
               placeholder={`Rechercher dans ${kindLabels[kind].toLowerCase()}`}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSelectedIds([]);
+              }}
             />
           </label>
           <div className="reference-status" role="group" aria-label="Statut">
@@ -581,17 +682,44 @@ export default function ReferencesContent() {
                 key={value}
                 type="button"
                 aria-pressed={statusFilter === value}
-                onClick={() => setStatusFilter(value)}
+                onClick={() => {
+                  setStatusFilter(value);
+                  setSelectedIds([]);
+                }}
               >
                 {label}
               </button>
             ))}
           </div>
         </div>
+        {selectedVisibleIds.length > 0 && (
+          <TrashSelectionActions
+            type={trashTypeByReference[kind]}
+            selectedIds={selectedVisibleIds}
+            onSelectionChange={setSelectedIds}
+            onComplete={refreshAfterTrash}
+            disabled={saving || loading}
+          />
+        )}
         <div className="table-scroll">
-          <table className="equipment-table reference-table">
+          <table className="equipment-table reference-table reference-table-selectable">
             <thead>
               <tr>
+                <th scope="col" className="inventory-selection-column">
+                  <input
+                    type="checkbox"
+                    aria-label={`Sélectionner toutes les références affichées dans ${kindLabels[kind]}`}
+                    checked={allVisibleRowsSelected}
+                    disabled={saving || loading || visibleRows.length === 0}
+                    onChange={(event) =>
+                      setSelectedIds(
+                        event.target.checked
+                          ? visibleRows.map((row) => row.id)
+                          : [],
+                      )
+                    }
+                  />
+                </th>
                 <th>RÉFÉRENCE</th>
                 <th>DÉTAILS</th>
                 <th>STATUT</th>
@@ -600,7 +728,29 @@ export default function ReferencesContent() {
             </thead>
             <tbody>
               {visibleRows.map((row) => (
-                <tr key={row.id}>
+                <tr
+                  key={row.id}
+                  className={
+                    selectedVisibleIds.includes(row.id)
+                      ? "inventory-selected-row"
+                      : undefined
+                  }
+                >
+                  <td className="inventory-selection-column">
+                    <input
+                      type="checkbox"
+                      aria-label={`Sélectionner ${row.name}`}
+                      checked={selectedVisibleIds.includes(row.id)}
+                      disabled={saving}
+                      onChange={(event) =>
+                        setSelectedIds((ids) =>
+                          event.target.checked
+                            ? [...ids, row.id]
+                            : ids.filter((id) => id !== row.id),
+                        )
+                      }
+                    />
+                  </td>
                   <td>
                     <span className="reference-identity">
                       <strong>{row.name}</strong>
@@ -636,20 +786,25 @@ export default function ReferencesContent() {
                       >
                         {row.active ? "Désactiver" : "Réactiver"}
                       </button>
+                      <TrashRowAction
+                        type={trashTypeByReference[kind]}
+                        id={row.id}
+                        onComplete={() => refreshAfterTrash([row.id])}
+                      />
                     </div>
                   </td>
                 </tr>
               ))}
               {loading && (
                 <tr>
-                  <td className="inventory-empty" colSpan={4}>
+                  <td className="inventory-empty" colSpan={5}>
                     Chargement…
                   </td>
                 </tr>
               )}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td className="inventory-empty" colSpan={4}>
+                  <td className="inventory-empty" colSpan={5}>
                     Aucune {kindSingularLabels[kind]} pour le moment. Utilisez
                     « Ajouter une référence » pour en créer une.
                   </td>
@@ -657,7 +812,7 @@ export default function ReferencesContent() {
               )}
               {!loading && rows.length > 0 && visibleRows.length === 0 && (
                 <tr>
-                  <td className="inventory-empty" colSpan={4}>
+                  <td className="inventory-empty" colSpan={5}>
                     Aucun résultat pour cette recherche ou ce statut.
                   </td>
                 </tr>
@@ -667,6 +822,7 @@ export default function ReferencesContent() {
         </div>
       </section>
 
+      {/* Le dialogue réutilise un formulaire adapté au type sélectionné. */}
       {formOpen && (
         <ModalDialog
           labelledBy="reference-form-title"
@@ -711,21 +867,29 @@ export default function ReferencesContent() {
                 <select
                   required
                   value={formKind}
-                  disabled={Boolean(editingId)}
+                  disabled={Boolean(editingId) && !isPersonKind(formKind)}
                   onChange={(event) => {
                     setFormKind(event.target.value as ReferenceKind);
-                    setForm(initialForm);
+                    if (!editingId) setForm(initialForm);
                     setFormError(null);
                   }}
                 >
-                  {Object.entries(kindLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(kindLabels)
+                    .filter(
+                      ([value]) =>
+                        !editingId ||
+                        !isPersonKind(formKind) ||
+                        value === "employees" ||
+                        value === "interns",
+                    )
+                    .map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
-              {formKind !== "employees" ? (
+              {!isPersonKind(formKind) ? (
                 <>
                   <label className="inventory-form-field">
                     <span>Code généré automatiquement</span>
@@ -826,8 +990,9 @@ export default function ReferencesContent() {
                     />
                   </label>
                   <label className="inventory-form-field">
-                    <span>Adresse e-mail</span>
+                    <span>Adresse e-mail{editingId ? "" : " *"}</span>
                     <input
+                      required={!editingId}
                       type="email"
                       maxLength={255}
                       value={form.email}

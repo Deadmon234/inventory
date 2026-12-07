@@ -8,4 +8,10 @@ export interface AuthenticatedUser {
 export interface AccessTokenPayload {
     sub: string;
     ver: number;
+    tokenUse: 'access';
+}
+export interface RefreshTokenPayload {
+    sub: string;
+    ver: number;
+    tokenUse: 'refresh';
 }

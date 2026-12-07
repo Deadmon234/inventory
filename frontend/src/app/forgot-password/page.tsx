@@ -6,12 +6,14 @@ import { requestApi } from "@/lib/api";
 
 type ForgotPasswordResponse = { message: string };
 
+// Gère l’envoi d’une demande de lien de récupération du compte.
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Envoie l’adresse saisie, puis expose un retour neutre ou une erreur.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
@@ -41,7 +43,7 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  return (
+  return (/* Le formulaire est accessible sans session active. */
     <main className="login-page">
       <section className="login-panel login-recovery-panel">
         <div className="login-panel-top">

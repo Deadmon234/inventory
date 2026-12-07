@@ -13,6 +13,7 @@ import {
   subscribeToSession,
 } from "@/lib/api";
 
+// Forme des paramètres d’organisation renvoyés et acceptés par l’API.
 type AppSettings = {
   organizationName: string;
   supportEmail: string;
@@ -22,6 +23,7 @@ type AppSettings = {
   maintenanceAlerts: boolean;
 };
 
+// Charge les préférences persistées et autorise leur édition aux admins.
 export default function SettingsContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -40,6 +42,7 @@ export default function SettingsContent() {
   const [saved, setSaved] = useState(false);
   const isAdmin = user?.role === "ADMIN";
 
+  // Charge les paramètres de l’organisation à l’ouverture de la page.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -68,6 +71,7 @@ export default function SettingsContent() {
     };
   }, [token]);
 
+  // Envoie les valeurs modifiées puis remplace le formulaire par la réponse API.
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!settings || !isAdmin) return;
@@ -100,6 +104,7 @@ export default function SettingsContent() {
       {!isAdmin && token && <div className="inventory-notice">Seul un administrateur peut modifier ces valeurs.</div>}
       <form id="platform-settings-form" onSubmit={saveSettings} aria-busy={loading || saving}>
       <div className="settings-layout">
+        {/* Regroupe l’identité de l’organisation, la devise et le fuseau. */}
         <section className="panel settings-panel">
           <div className="settings-section-heading"><div className="settings-section-icon"><Icon name="settings" size={18} /></div><div><h2>Organisation</h2><p>Informations principales affichées dans l’application.</p></div></div>
           <div className="settings-form">
@@ -110,6 +115,7 @@ export default function SettingsContent() {
           </div>
         </section>
 
+        {/* Contrôle les alertes générales et les rappels de maintenance. */}
         <section className="panel settings-panel">
           <div className="settings-section-heading"><div className="settings-section-icon"><Icon name="warning" size={18} /></div><div><h2>Alertes et notifications</h2><p>Choisissez les événements qui doivent attirer votre attention.</p></div></div>
           <div className="settings-switch-list">

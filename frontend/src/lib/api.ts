@@ -6,6 +6,7 @@ const SESSION_USER_KEY = "peex.user";
 const SESSION_CHANGE_EVENT = "peex-session-change";
 let cachedUserValue: string | null | undefined;
 let cachedUser: SessionUser | null = null;
+let refreshRequest: Promise<string | null> | null = null;
 
 export type SessionUser = {
   id: string;
@@ -19,6 +20,33 @@ export type LoginResponse = {
   expiresIn: number;
   user: SessionUser;
 };
+
+function isLoginResponse(value: unknown): value is LoginResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  if (
+    !("accessToken" in value) ||
+    typeof value.accessToken !== "string" ||
+    !("tokenType" in value) ||
+    value.tokenType !== "Bearer" ||
+    !("expiresIn" in value) ||
+    typeof value.expiresIn !== "number" ||
+    !("user" in value) ||
+    typeof value.user !== "object" ||
+    value.user === null
+  ) {
+    return false;
+  }
+  return (
+    "id" in value.user &&
+    typeof value.user.id === "string" &&
+    "email" in value.user &&
+    typeof value.user.email === "string" &&
+    "role" in value.user &&
+    typeof value.user.role === "string"
+  );
+}
 
 export class ApiError extends Error {
   constructor(
@@ -99,6 +127,54 @@ export function clearSession(): void {
   window.dispatchEvent(new Event(SESSION_CHANGE_EVENT));
 }
 
+function refreshAccessToken(): Promise<string | null> {
+  if (!refreshRequest) {
+    refreshRequest = (async () => {
+      const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "X-PEEX-Refresh": "1",
+        },
+        credentials: "include",
+        cache: "no-store",
+      });
+      const responseBody = await response.text();
+      if (response.status === 401) {
+        clearSession();
+        return null;
+      }
+      if (!response.ok) {
+        throw new ApiError(
+          `Le renouvellement de session a échoué (${response.status}).`,
+          response.status,
+        );
+      }
+
+      let session: unknown;
+      try {
+        session = JSON.parse(responseBody);
+      } catch {
+        throw new ApiError(
+          "La réponse de renouvellement de session n’est pas un JSON valide.",
+          response.status,
+        );
+      }
+      if (!isLoginResponse(session)) {
+        throw new ApiError(
+          "La réponse de renouvellement de session est incomplète.",
+          response.status,
+        );
+      }
+      saveSession(session);
+      return session.accessToken;
+    })().finally(() => {
+      refreshRequest = null;
+    });
+  }
+  return refreshRequest;
+}
+
 export async function requestApi<T>(
   path: string,
   init: RequestInit = {},
@@ -114,11 +190,25 @@ export async function requestApi<T>(
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const requestOptions: RequestInit = {
     ...init,
     headers,
     cache: "no-store",
-  });
+    credentials: "include",
+  };
+  let response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
+  if (
+    response.status === 401 &&
+    accessToken &&
+    path !== "/api/auth/login" &&
+    path !== "/api/auth/refresh"
+  ) {
+    const refreshedAccessToken = await refreshAccessToken();
+    if (refreshedAccessToken) {
+      headers.set("Authorization", `Bearer ${refreshedAccessToken}`);
+      response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
+    }
+  }
   const responseBody = await response.text();
 
   if (!response.ok) {

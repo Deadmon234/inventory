@@ -4,6 +4,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { jsPDF } from "jspdf";
 import { Icon } from "@/components/icon";
 import {
+  TrashRowAction,
+  TrashSelectionActions,
+} from "@/components/trash-actions";
+import {
   ApiError,
   clearSession,
   getAccessToken,
@@ -49,7 +53,7 @@ type Report = {
     byStatus: StatusCount[];
     byPriority: StatusCount[];
     averageResolutionHours: number | null;
-    topEquipments: { code: string; name: string; count: number }[];
+    topEquipments: { id: string; code: string; name: string; count: number }[];
   };
   maintenance: {
     total: number;
@@ -97,10 +101,12 @@ const moneyFormat = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 0,
 });
 
+// Convertit les valeurs d’énumération API en libellés français.
 function labelOf(value: string): string {
   return labels[value] ?? value;
 }
 
+// Génère et télécharge un CSV compatible avec les tableurs francophones.
 function downloadCsv(report: Report) {
   const rows = [
     ["Section", "Indicateur", "Valeur"],
@@ -131,6 +137,7 @@ function downloadCsv(report: Report) {
   URL.revokeObjectURL(url);
 }
 
+// Compose le PDF paginé à partir des mêmes filtres et indicateurs du rapport.
 function downloadPdf(
   report: Report,
   query: ReportQuery,
@@ -166,6 +173,7 @@ function downloadPdf(
   );
   cursorY += 11;
 
+  // Ajoute une page lorsque le contenu suivant dépasserait la marge inférieure.
   function ensureSpace(height: number) {
     if (cursorY + height <= pageHeight - margin) return;
     document.addPage();
@@ -176,6 +184,7 @@ function downloadPdf(
     document.text("PEEX Inventory · Rapports", margin, 11);
   }
 
+  // Présente une section PDF et répartit ses lignes sur plusieurs pages.
   function addSection(title: string, rows: [string, string][]) {
     ensureSpace(14);
     document.setFont("helvetica", "bold");
@@ -307,7 +316,7 @@ function downloadPdf(
 
 function CountBars({ items }: { items: { key: string; label: string; count: number }[] }) {
   const max = Math.max(1, ...items.map((item) => item.count));
-  return (
+  return (/* Chaque barre est proportionnelle à la valeur maximale de la série. */
     <div className="report-bars">
       {items.map((item) => (
         <div key={item.key}>
@@ -324,6 +333,7 @@ function CountBars({ items }: { items: { key: string; label: string; count: numb
   );
 }
 
+// Charge les agrégats et fournit filtres, graphiques et exports CSV/PDF.
 export default function ReportsContent() {
   const token = useSyncExternalStore(
     subscribeToSession,
@@ -341,7 +351,10 @@ export default function ReportsContent() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  // Charge les options de filtrage pour les données organisationnelles.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -360,6 +373,7 @@ export default function ReportsContent() {
     };
   }, [token]);
 
+  // Recharge le rapport lorsque les filtres changent ou après une action.
   useEffect(() => {
     if (!token) return;
     const params = new URLSearchParams();
@@ -386,7 +400,19 @@ export default function ReportsContent() {
     return () => {
       cancelled = true;
     };
-  }, [token, query]);
+  }, [refreshVersion, token, query]);
+
+  const topEquipments = report?.incidents.topEquipments ?? [];
+  const allTopEquipmentsSelected =
+    topEquipments.length > 0 &&
+    topEquipments.every((item) => selectedIds.includes(item.id));
+
+  // Recharge le rapport après une action de corbeille sur un équipement.
+  function refreshAfterTrash(ids: string[]) {
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    setLoading(true);
+    setRefreshVersion((version) => version + 1);
+  }
 
   const metrics = report
     ? [
@@ -399,6 +425,7 @@ export default function ReportsContent() {
 
   return (
     <div className="dashboard-content management-page">
+      {/* En-tête et exports, disponibles quand les résultats sont chargés. */}
       <section className="welcome-row">
         <div>
           <div className="eyebrow">PILOTAGE DU PATRIMOINE</div>
@@ -427,6 +454,7 @@ export default function ReportsContent() {
         </div>
       </section>
 
+      {/* Paramètres de période et filtres d’organisation du rapport. */}
       <form className="report-filters" onSubmit={(event) => event.preventDefault()}>
         <label>
           Du
@@ -436,6 +464,7 @@ export default function ReportsContent() {
             onChange={(event) => {
               setLoading(true);
               setQuery((current) => ({ ...current, from: event.target.value }));
+              setSelectedIds([]);
             }}
           />
         </label>
@@ -447,6 +476,7 @@ export default function ReportsContent() {
             onChange={(event) => {
               setLoading(true);
               setQuery((current) => ({ ...current, to: event.target.value }));
+              setSelectedIds([]);
             }}
           />
         </label>
@@ -457,6 +487,7 @@ export default function ReportsContent() {
             onChange={(event) => {
               setLoading(true);
               setQuery((current) => ({ ...current, departmentId: event.target.value }));
+              setSelectedIds([]);
             }}
           >
             <option value="">Tous</option>
@@ -472,6 +503,7 @@ export default function ReportsContent() {
             onChange={(event) => {
               setLoading(true);
               setQuery((current) => ({ ...current, locationId: event.target.value }));
+              setSelectedIds([]);
             }}
           >
             <option value="">Tous</option>
@@ -487,6 +519,7 @@ export default function ReportsContent() {
             onChange={(event) => {
               setLoading(true);
               setQuery((current) => ({ ...current, categoryId: event.target.value }));
+              setSelectedIds([]);
             }}
           >
             <option value="">Toutes</option>
@@ -510,6 +543,7 @@ export default function ReportsContent() {
       </section>
 
       {report ? (
+        /* Répartitions par domaine et sélection des équipements incidentés. */
         <section className="report-grid">
           <article className="panel">
             <div className="panel-heading"><div><h2>État du parc</h2><p>Équipements actifs selon les filtres d’organisation.</p></div></div>
@@ -561,19 +595,30 @@ export default function ReportsContent() {
           </article>
           <article className="panel report-span">
             <div className="panel-heading"><div><h2>Équipements les plus incidentés</h2><p>Les dix fiches qui concentrent le plus de déclarations.</p></div></div>
+            {selectedIds.length > 0 && (
+              <TrashSelectionActions
+                type="EQUIPMENT"
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                onComplete={refreshAfterTrash}
+                disabled={loading}
+              />
+            )}
             <div className="table-scroll">
               <table className="equipment-table">
-                <thead><tr><th>CODE</th><th>ÉQUIPEMENT</th><th>INCIDENTS</th></tr></thead>
+                <thead><tr><th scope="col" className="inventory-selection-column"><input type="checkbox" aria-label="Sélectionner tous les équipements affichés" checked={allTopEquipmentsSelected} disabled={loading || topEquipments.length === 0} onChange={(event) => setSelectedIds(event.target.checked ? topEquipments.map((item) => item.id) : [])} /></th><th>CODE</th><th>ÉQUIPEMENT</th><th>INCIDENTS</th><th>ACTIONS</th></tr></thead>
                 <tbody>
-                  {report.incidents.topEquipments.map((item) => (
-                    <tr key={item.code}>
+                  {topEquipments.map((item) => (
+                    <tr key={item.id} className={selectedIds.includes(item.id) ? "inventory-selected-row" : undefined}>
+                      <td className="inventory-selection-column"><input type="checkbox" aria-label={`Sélectionner ${item.name}`} checked={selectedIds.includes(item.id)} disabled={loading} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} /></td>
                       <td className="asset-code">{item.code}</td>
                       <td>{item.name}</td>
                       <td>{numberFormat.format(item.count)}</td>
+                      <td><TrashRowAction type="EQUIPMENT" id={item.id} onComplete={() => refreshAfterTrash([item.id])} /></td>
                     </tr>
                   ))}
-                  {report.incidents.topEquipments.length === 0 ? (
-                    <tr><td className="inventory-empty" colSpan={3}>Aucun incident sur cette période.</td></tr>
+                  {topEquipments.length === 0 ? (
+                    <tr><td className="inventory-empty" colSpan={5}>Aucun incident sur cette période.</td></tr>
                   ) : null}
                 </tbody>
               </table>

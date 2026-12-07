@@ -13,6 +13,17 @@ export type EquipmentReference = {
   name: string;
 };
 
+export type EquipmentCharacteristic = {
+  id: string;
+  name: string;
+  value: string;
+};
+
+export type EquipmentCharacteristicInput = Pick<
+  EquipmentCharacteristic,
+  "name" | "value"
+>;
+
 export type EquipmentFormValues = {
   code: string;
   name: string;
@@ -22,7 +33,7 @@ export type EquipmentFormValues = {
   serialNumber: string;
   description: string;
   acquisitionDate: string;
-  supplier: string;
+  owner: string;
   acquisitionPrice: string;
   warrantyMonths: string;
   operatingStatus: EquipmentOperatingStatus;
@@ -41,7 +52,7 @@ export type EquipmentDetails = {
   serialNumber: string | null;
   description: string | null;
   acquisitionDate: string | null;
-  supplier: string | null;
+  owner: string | null;
   acquisitionPrice: number | string | null;
   warrantyMonths: number | null;
   operatingStatus: EquipmentOperatingStatus;
@@ -50,11 +61,13 @@ export type EquipmentDetails = {
   locationId: string | null;
   lastVerifiedAt: string | null;
   comment: string | null;
+  characteristics: EquipmentCharacteristic[];
   category: EquipmentReference;
   department: EquipmentReference | null;
   location: EquipmentReference | null;
 };
 
+// Valeurs par défaut du formulaire de création.
 export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   code: "",
   name: "",
@@ -64,7 +77,7 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   serialNumber: "",
   description: "",
   acquisitionDate: "",
-  supplier: "",
+  owner: "",
   acquisitionPrice: "",
   warrantyMonths: "",
   operatingStatus: "FUNCTIONAL",
@@ -73,6 +86,7 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   comment: "",
 };
 
+// Convertit les valeurs nullables de l’API en chaînes modifiables par le formulaire.
 export function toEquipmentFormValues(
   equipment: EquipmentDetails,
 ): EquipmentFormValues {
@@ -85,7 +99,7 @@ export function toEquipmentFormValues(
     serialNumber: equipment.serialNumber ?? "",
     description: equipment.description ?? "",
     acquisitionDate: equipment.acquisitionDate?.slice(0, 10) ?? "",
-    supplier: equipment.supplier ?? "",
+    owner: equipment.owner ?? "",
     acquisitionPrice:
       equipment.acquisitionPrice === null
         ? ""
@@ -120,6 +134,7 @@ const operatingStatusLabels: Record<EquipmentOperatingStatus, string> = {
   OUT_OF_SERVICE: "Hors service",
 };
 
+// Formulaire partagé entre la création et la modification d’un équipement.
 export function EquipmentFormDialog({
   mode,
   initialValues,
@@ -134,6 +149,7 @@ export function EquipmentFormDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState(initialValues);
 
+  // Ouvre la boîte de dialogue native et la ferme lorsqu’elle est démontée.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) {
@@ -146,6 +162,7 @@ export function EquipmentFormDialog({
     };
   }, []);
 
+  // Met à jour un champ tout en conservant les autres valeurs saisies.
   function updateField<K extends keyof EquipmentFormValues>(
     key: K,
     value: EquipmentFormValues[K],
@@ -153,6 +170,7 @@ export function EquipmentFormDialog({
     setValues((current) => ({ ...current, [key]: value }));
   }
 
+  // Empêche la fermeture pendant qu’une sauvegarde est en cours.
   function close() {
     if (!pending) {
       onClose();
@@ -202,16 +220,24 @@ export function EquipmentFormDialog({
           </button>
         </header>
 
+        {/* Champs d’identité, de classement et de suivi de l’équipement. */}
         <div className="inventory-dialog-body">
           <label className="inventory-form-field">
-            <span>Code inventaire *</span>
+            <span>Code inventaire{mode === "edit" ? " *" : ""}</span>
             <input
               autoComplete="off"
               maxLength={50}
               onChange={(event) => updateField("code", event.target.value)}
-              required
-              value={values.code}
+              placeholder={
+                mode === "create" ? "Généré par la plateforme" : undefined
+              }
+              readOnly={mode === "create"}
+              required={mode === "edit"}
+              value={mode === "create" ? "" : values.code}
             />
+            {mode === "create" && (
+              <small>Attribué automatiquement à la création.</small>
+            )}
           </label>
           <label className="inventory-form-field">
             <span>Nom de l’équipement *</span>
@@ -322,11 +348,11 @@ export function EquipmentFormDialog({
             />
           </label>
           <label className="inventory-form-field">
-            <span>Fournisseur</span>
+            <span>Propriétaire</span>
             <input
               maxLength={255}
-              onChange={(event) => updateField("supplier", event.target.value)}
-              value={values.supplier}
+              onChange={(event) => updateField("owner", event.target.value)}
+              value={values.owner}
             />
           </label>
           <label className="inventory-form-field">
@@ -387,6 +413,7 @@ export function EquipmentFormDialog({
           </p>
         )}
 
+        {/* Affiche les erreurs et bloque l’enregistrement sans catégorie active. */}
         <footer className="inventory-dialog-footer">
           <button
             className="inventory-dialog-cancel"
@@ -422,6 +449,7 @@ type EquipmentStatusDialogProps = {
   onConfirm: () => Promise<void>;
 };
 
+// Demande confirmation avant d’archiver ou de restaurer un équipement.
 export function EquipmentStatusDialog({
   action,
   equipment,
@@ -432,6 +460,7 @@ export function EquipmentStatusDialog({
 }: EquipmentStatusDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  // Maintient la boîte de confirmation native ouverte tant qu’elle est montée.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) {
@@ -444,6 +473,7 @@ export function EquipmentStatusDialog({
     };
   }, []);
 
+  // Empêche l’annulation de la boîte pendant l’exécution de l’action.
   function close() {
     if (!pending) {
       onClose();

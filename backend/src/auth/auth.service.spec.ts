@@ -28,9 +28,11 @@ describe('AuthService', () => {
   };
   const jwt = {
     signAsync: vi.fn(),
+    verifyAsync: vi.fn(),
   };
   const emailOutbox = { enqueue: vi.fn() };
   const config = {
+    get: vi.fn(() => 'google-client-id'),
     getOrThrow: vi.fn(() => 'http://localhost:3000'),
   };
 
@@ -53,6 +55,10 @@ describe('AuthService', () => {
     service = module.get<AuthService>(AuthService);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('authenticates active users and returns a bearer token without credentials', async () => {
     const passwordHash = await hash('correct-horse-battery-staple', 4);
     prisma.user.findUnique.mockResolvedValue({
@@ -63,14 +69,17 @@ describe('AuthService', () => {
       tokenVersion: 0,
       role: { name: 'ADMIN' },
     });
-    jwt.signAsync.mockResolvedValue('signed-token');
+    jwt.signAsync
+      .mockResolvedValueOnce('signed-access-token')
+      .mockResolvedValueOnce('signed-refresh-token');
 
     await expect(
       service.login(' ADMIN@PEEX.EXAMPLE ', 'correct-horse-battery-staple'),
     ).resolves.toEqual({
-      accessToken: 'signed-token',
+      accessToken: 'signed-access-token',
       tokenType: 'Bearer',
       expiresIn: 900,
+      refreshToken: 'signed-refresh-token',
       user: {
         id: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
         email: 'admin@peex.example',
@@ -82,9 +91,19 @@ describe('AuthService', () => {
         where: { email: 'admin@peex.example' },
       }),
     );
-    expect(jwt.signAsync).toHaveBeenCalledWith({
+    expect(jwt.signAsync).toHaveBeenNthCalledWith(
+      1,
+      {
+        sub: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+        ver: 0,
+        tokenUse: 'access',
+      },
+      { expiresIn: '15m' },
+    );
+    expect(jwt.signAsync).toHaveBeenNthCalledWith(2, {
       sub: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
       ver: 0,
+      tokenUse: 'refresh',
     });
   });
 
@@ -107,6 +126,71 @@ describe('AuthService', () => {
     ).rejects.toMatchObject({ status: 401 });
     await expect(
       service.login('inactive@peex.example', 'wrong-password'),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(jwt.signAsync).not.toHaveBeenCalled();
+  });
+
+  // Tests de connexion Google désactivés avec la fonctionnalité.
+
+  it('renews an expired access token from the browser session cookie', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+      ver: 0,
+      tokenUse: 'refresh',
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+      email: 'admin@peex.example',
+      active: true,
+      deletedAt: null,
+      tokenVersion: 0,
+      role: { name: 'ADMIN' },
+    });
+    jwt.signAsync.mockResolvedValue('renewed-access-token');
+
+    await expect(service.refresh('refresh-session-token')).resolves.toEqual({
+      accessToken: 'renewed-access-token',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      user: {
+        id: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+        email: 'admin@peex.example',
+        role: 'ADMIN',
+      },
+    });
+    expect(jwt.verifyAsync).toHaveBeenCalledWith('refresh-session-token');
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770' },
+      }),
+    );
+    expect(jwt.signAsync).toHaveBeenCalledWith(
+      {
+        sub: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+        ver: 0,
+        tokenUse: 'access',
+      },
+      { expiresIn: '15m' },
+    );
+  });
+
+  it('rejects a refresh token after its session is revoked', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+      ver: 0,
+      tokenUse: 'refresh',
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'e7ba8a75-26ef-4a2d-a209-827d4c11a770',
+      email: 'admin@peex.example',
+      active: true,
+      deletedAt: null,
+      tokenVersion: 1,
+      role: { name: 'ADMIN' },
+    });
+
+    await expect(
+      service.refresh('revoked-refresh-token'),
     ).rejects.toMatchObject({ status: 401 });
     expect(jwt.signAsync).not.toHaveBeenCalled();
   });
@@ -160,6 +244,7 @@ describe('AuthService', () => {
     const token = new URL(
       queuedEmail.text.match(/https?:\/\/\S+/)?.[0] ?? '',
     ).searchParams.get('token');
+    if (!token) throw new Error('Expected reset token in the queued email.');
     expect(token).toMatch(/^[a-f\d]{64}$/i);
     expect(transaction.passwordResetToken.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -206,7 +291,7 @@ describe('AuthService', () => {
     });
     expect(transaction.user.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'user-id', active: true },
+        where: { id: 'user-id', active: true, deletedAt: null },
         data: expect.objectContaining({
           tokenVersion: { increment: 1 },
           passwordHash: expect.any(String),

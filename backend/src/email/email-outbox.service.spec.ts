@@ -60,6 +60,30 @@ describe('EmailOutboxService', () => {
     );
   });
 
+  it('passes branded HTML through the outbox to the mail transport', async () => {
+    prisma.emailOutbox.findMany.mockResolvedValue([
+      {
+        id: 'welcome-email-id',
+        attempts: 0,
+        recipient: 'employee@peex.example',
+        subject: 'Bienvenue',
+        text: 'Bienvenue sur PEEX Inventory',
+        html: '<h1>Bienvenue</h1>',
+        purpose: 'WELCOME',
+        userId: null,
+      },
+    ]);
+
+    await service.processPending();
+
+    expect(email.send).toHaveBeenCalledWith(
+      'employee@peex.example',
+      'Bienvenue',
+      'Bienvenue sur PEEX Inventory',
+      '<h1>Bienvenue</h1>',
+    );
+  });
+
   it('schedules a failed delivery for retry', async () => {
     email.send.mockRejectedValue(new Error('SMTP unavailable'));
 
@@ -135,5 +159,29 @@ describe('EmailOutboxService', () => {
         }),
       }),
     );
+  });
+
+  it('validates account setup links before sending them', async () => {
+    prisma.emailOutbox.findMany.mockResolvedValue([
+      {
+        id: 'account-setup-email',
+        userId: 'user-id',
+        purpose: 'ACCOUNT_SETUP',
+        deduplicationKey: 'ACCOUNT_SETUP:setup-token-hash',
+        attempts: 0,
+      },
+    ]);
+    prisma.passwordResetToken.findUnique.mockResolvedValue({
+      tokenHash: 'setup-token-hash',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    await service.processPending();
+
+    expect(prisma.passwordResetToken.findUnique).toHaveBeenCalledWith({
+      where: { userId: 'user-id' },
+      select: { tokenHash: true, expiresAt: true },
+    });
+    expect(email.send).toHaveBeenCalledOnce();
   });
 });

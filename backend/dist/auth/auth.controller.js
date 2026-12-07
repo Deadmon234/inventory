@@ -10,19 +10,50 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-import { Controller, Body, Get, HttpCode, HttpStatus, Post, UseGuards, } from '@nestjs/common';
+import { Controller, Body, Get, HttpCode, HttpStatus, Post, Req, Res, UnauthorizedException, UseGuards, } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { ForgotPasswordDto, LoginDto, ResetPasswordDto, } from './auth.dto.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
+const REFRESH_COOKIE_NAME = 'peex.refresh';
+function readCookie(cookieHeader, name) {
+    const prefix = `${name}=`;
+    const cookie = cookieHeader
+        ?.split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith(prefix));
+    return cookie ? cookie.slice(prefix.length) : null;
+}
 let AuthController = class AuthController {
     authService;
-    constructor(authService) {
+    config;
+    constructor(authService, config) {
         this.authService = authService;
+        this.config = config;
     }
-    login(body) {
-        return this.authService.login(body.email, body.password);
+    async login(body, response) {
+        const session = await this.authService.login(body.email, body.password);
+        const { refreshToken, ...responseBody } = session;
+        response.cookie(REFRESH_COOKIE_NAME, refreshToken, this.refreshCookieOptions());
+        return responseBody;
+    }
+    async refresh(request, response) {
+        const refreshToken = readCookie(request.headers.cookie, REFRESH_COOKIE_NAME);
+        if (!refreshToken) {
+            response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+            throw new UnauthorizedException('Refresh session required');
+        }
+        try {
+            return await this.authService.refresh(refreshToken);
+        }
+        catch (error) {
+            if (error instanceof UnauthorizedException) {
+                response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+            }
+            throw error;
+        }
     }
     forgotPassword(body) {
         return this.authService.requestPasswordReset(body.email);
@@ -33,18 +64,38 @@ let AuthController = class AuthController {
     me(user) {
         return user;
     }
-    async logout(user) {
+    async logout(user, response) {
         await this.authService.logout(user.id);
+        response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+    }
+    refreshCookieOptions() {
+        const isProduction = this.config.get('NODE_ENV') === 'production';
+        return {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? 'none' : 'lax',
+            path: '/api/auth',
+        };
     }
 };
 __decorate([
     Post('login'),
     HttpCode(HttpStatus.OK),
     __param(0, Body()),
+    __param(1, Res({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [LoginDto]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:paramtypes", [LoginDto, Object]),
+    __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
+__decorate([
+    Post('refresh'),
+    HttpCode(HttpStatus.OK),
+    __param(0, Req()),
+    __param(1, Res({ passthrough: true })),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "refresh", null);
 __decorate([
     Post('forgot-password'),
     HttpCode(HttpStatus.OK),
@@ -74,13 +125,15 @@ __decorate([
     HttpCode(HttpStatus.NO_CONTENT),
     UseGuards(JwtAuthGuard, RolesGuard),
     __param(0, CurrentUser()),
+    __param(1, Res({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "logout", null);
 AuthController = __decorate([
     Controller('api/auth'),
-    __metadata("design:paramtypes", [AuthService])
+    __metadata("design:paramtypes", [AuthService,
+        ConfigService])
 ], AuthController);
 export { AuthController };
 //# sourceMappingURL=auth.controller.js.map

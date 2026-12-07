@@ -29,17 +29,17 @@ let ReportsService = class ReportsService {
     async getFilters() {
         const [categories, departments, locations] = await Promise.all([
             this.prisma.category.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 orderBy: { name: 'asc' },
                 select: { id: true, name: true },
             }),
             this.prisma.department.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 orderBy: { name: 'asc' },
                 select: { id: true, name: true },
             }),
             this.prisma.location.findMany({
-                where: { active: true },
+                where: { active: true, deletedAt: null },
                 orderBy: { name: 'asc' },
                 select: { id: true, name: true },
             }),
@@ -55,6 +55,7 @@ let ReportsService = class ReportsService {
         const dateRange = this.dateRange(filters.from, filters.to);
         const equipmentWhere = {
             administrativeStatus: 'ACTIVE',
+            deletedAt: null,
         };
         if (filters.departmentId)
             equipmentWhere.departmentId = filters.departmentId;
@@ -67,19 +68,23 @@ let ReportsService = class ReportsService {
             locationId: filters.locationId,
             categoryId: filters.categoryId,
             administrativeStatus: 'ACTIVE',
+            deletedAt: null,
         };
         const incidentWhere = {
             equipment: equipmentRelationFilter,
+            deletedAt: null,
         };
         if (dateRange)
             incidentWhere.reportedAt = dateRange;
         const maintenanceWhere = {
             equipment: equipmentRelationFilter,
+            deletedAt: null,
         };
         if (dateRange)
             maintenanceWhere.plannedAt = dateRange;
         const assignmentWhere = {
             equipment: equipmentRelationFilter,
+            deletedAt: null,
         };
         if (dateRange)
             assignmentWhere.assignedAt = dateRange;
@@ -92,7 +97,11 @@ let ReportsService = class ReportsService {
                     location: { select: { id: true, name: true } },
                     category: { select: { id: true, name: true } },
                     assignments: {
-                        where: { status: 'ACTIVE', returnedAt: null },
+                        where: {
+                            status: 'ACTIVE',
+                            returnedAt: null,
+                            deletedAt: null,
+                        },
                         select: { id: true },
                         take: 1,
                     },
@@ -155,6 +164,7 @@ let ReportsService = class ReportsService {
                 current.count += 1;
             else {
                 topIncidentEquipments.set(incident.equipment.id, {
+                    id: incident.equipment.id,
                     code: incident.equipment.code,
                     name: incident.equipment.name,
                     count: 1,

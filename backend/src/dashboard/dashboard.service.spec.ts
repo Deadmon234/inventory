@@ -49,6 +49,7 @@ describe('DashboardService', () => {
     expect(prisma.maintenanceRecord.count).toHaveBeenCalledWith({
       where: {
         status: 'PLANNED',
+        deletedAt: null,
         plannedAt: { lt: expect.any(Date) },
       },
     });

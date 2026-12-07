@@ -31,6 +31,7 @@ const ASSIGNMENT_SELECT = {
       id: true,
       firstname: true,
       lastname: true,
+      type: true,
       department: { select: { id: true, name: true } },
     },
   },
@@ -44,7 +45,7 @@ export class AssignmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(query: ListAssignmentsDto) {
-    const where: Prisma.AssignmentWhereInput = {};
+    const where: Prisma.AssignmentWhereInput = { deletedAt: null };
     if (query.status) where.status = query.status;
     if (query.equipmentId) where.equipmentId = query.equipmentId;
     if (query.q?.trim()) {
@@ -80,22 +81,23 @@ export class AssignmentsService {
         where: {
           administrativeStatus: 'ACTIVE',
           operatingStatus: 'FUNCTIONAL',
+          deletedAt: null,
         },
         orderBy: { name: 'asc' },
         select: { id: true, code: true, name: true },
       }),
       this.prisma.employee.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', deletedAt: null },
         orderBy: [{ lastname: 'asc' }, { firstname: 'asc' }],
-        select: { id: true, firstname: true, lastname: true },
+        select: { id: true, firstname: true, lastname: true, type: true },
       }),
       this.prisma.department.findMany({
-        where: { active: true },
+        where: { active: true, deletedAt: null },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
       this.prisma.location.findMany({
-        where: { active: true },
+        where: { active: true, deletedAt: null },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
@@ -105,24 +107,30 @@ export class AssignmentsService {
 
   async getSummary() {
     const [total, active, returned] = await Promise.all([
-      this.prisma.assignment.count(),
+      this.prisma.assignment.count({ where: { deletedAt: null } }),
       this.prisma.assignment.count({
-        where: { status: 'ACTIVE', returnedAt: null },
+        where: { status: 'ACTIVE', returnedAt: null, deletedAt: null },
       }),
-      this.prisma.assignment.count({ where: { status: 'RETURNED' } }),
+      this.prisma.assignment.count({
+        where: { status: 'RETURNED', deletedAt: null },
+      }),
     ]);
     return { totalCount: total, activeCount: active, returnedCount: returned };
   }
 
   async create(dto: CreateAssignmentDto, assignedById: string) {
-    const equipment = await this.prisma.equipment.findUnique({
-      where: { id: dto.equipmentId },
+    const equipment = await this.prisma.equipment.findFirst({
+      where: { id: dto.equipmentId, deletedAt: null },
       select: {
         id: true,
         administrativeStatus: true,
         operatingStatus: true,
         assignments: {
-          where: { status: 'ACTIVE', returnedAt: null },
+          where: {
+            status: 'ACTIVE',
+            returnedAt: null,
+            deletedAt: null,
+          },
           select: { id: true },
           take: 1,
         },
@@ -180,8 +188,8 @@ export class AssignmentsService {
   }
 
   async returnAssignment(id: string, dto: ReturnAssignmentDto) {
-    const current = await this.prisma.assignment.findUnique({
-      where: { id },
+    const current = await this.prisma.assignment.findFirst({
+      where: { id, deletedAt: null },
       select: { id: true, status: true, returnedAt: true, assignedAt: true },
     });
     if (!current) throw new NotFoundException('Affectation introuvable.');
@@ -196,7 +204,7 @@ export class AssignmentsService {
     }
 
     return this.prisma.assignment.update({
-      where: { id },
+      where: { id, deletedAt: null },
       data: {
         returnedAt,
         status: 'RETURNED',
@@ -211,7 +219,7 @@ export class AssignmentsService {
       if (!dto.employeeId)
         throw new BadRequestException('L’employé bénéficiaire est requis.');
       const employee = await this.prisma.employee.findFirst({
-        where: { id: dto.employeeId, status: 'ACTIVE' },
+        where: { id: dto.employeeId, status: 'ACTIVE', deletedAt: null },
         select: { id: true },
       });
       if (!employee)
@@ -222,7 +230,7 @@ export class AssignmentsService {
           'Le département bénéficiaire est requis.',
         );
       const department = await this.prisma.department.findFirst({
-        where: { id: dto.departmentId, active: true },
+        where: { id: dto.departmentId, active: true, deletedAt: null },
         select: { id: true },
       });
       if (!department)
@@ -231,7 +239,7 @@ export class AssignmentsService {
       if (!dto.locationId)
         throw new BadRequestException('L’emplacement bénéficiaire est requis.');
       const location = await this.prisma.location.findFirst({
-        where: { id: dto.locationId, active: true },
+        where: { id: dto.locationId, active: true, deletedAt: null },
         select: { id: true },
       });
       if (!location)

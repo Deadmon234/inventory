@@ -1,5 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsInt,
   IsDateString,
@@ -11,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
   ValidateIf,
 } from 'class-validator';
 
@@ -62,7 +65,7 @@ class EquipmentOptionalFieldsDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  supplier?: string | null;
+  owner?: string | null;
 
   @IsOptional()
   @Type(() => Number)
@@ -100,14 +103,6 @@ export class CreateEquipmentDto extends EquipmentOptionalFieldsDto {
   )
   @IsString()
   @IsNotEmpty()
-  @MaxLength(50)
-  code!: string;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
   @MaxLength(255)
   name!: string;
 
@@ -137,6 +132,32 @@ export class UpdateEquipmentDto extends EquipmentOptionalFieldsDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsUUID()
   categoryId?: string;
+}
+
+export class EquipmentCharacteristicDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name!: string;
+
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  value!: string;
+}
+
+export class UpdateEquipmentCharacteristicsDto {
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => EquipmentCharacteristicDto)
+  characteristics!: EquipmentCharacteristicDto[];
 }
 
 export class ListEquipmentsDto {

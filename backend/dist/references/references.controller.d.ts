@@ -9,6 +9,7 @@ export declare class ReferencesController {
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
         }[];
@@ -17,6 +18,7 @@ export declare class ReferencesController {
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
             responsibleId: string | null;
@@ -31,6 +33,7 @@ export declare class ReferencesController {
             id: string;
             createdAt: Date;
             active: boolean;
+            deletedAt: Date | null;
             description: string | null;
             code: string;
             parentId: string | null;
@@ -45,11 +48,13 @@ export declare class ReferencesController {
             status: string;
             createdAt: Date;
             email: string | null;
+            deletedAt: Date | null;
             departmentId: string | null;
             matricule: string;
             firstname: string;
             lastname: string;
             phone: string | null;
+            type: string;
             position: string | null;
         })[];
     }>;
@@ -58,6 +63,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -66,6 +72,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -80,6 +87,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -94,11 +102,13 @@ export declare class ReferencesController {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
     updateCategory(id: string, body: UpdateCategoryDto): Promise<{
@@ -106,6 +116,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -114,6 +125,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -128,6 +140,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -142,11 +155,13 @@ export declare class ReferencesController {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
     setCategoryActive(id: string, body: SetReferenceActiveDto): Promise<{
@@ -154,6 +169,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
     }>;
@@ -162,6 +178,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         responsibleId: string | null;
@@ -171,6 +188,7 @@ export declare class ReferencesController {
         id: string;
         createdAt: Date;
         active: boolean;
+        deletedAt: Date | null;
         description: string | null;
         code: string;
         parentId: string | null;
@@ -180,11 +198,13 @@ export declare class ReferencesController {
         status: string;
         createdAt: Date;
         email: string | null;
+        deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
         phone: string | null;
+        type: string;
         position: string | null;
     }>;
 }

@@ -31,6 +31,7 @@ const navigation: {
   { key: "assignments", name: "Affectations", href: "/assignments", icon: "assignment" },
   { key: "incidents", name: "Incidents", href: "/incidents", icon: "warning" },
   { key: "maintenance", name: "Maintenance", href: "/maintenance", icon: "tools" },
+  { key: "trash", name: "Corbeille", href: "/trash", icon: "box" },
 ];
 
 const managementNavigation: {
@@ -52,6 +53,7 @@ const sectionTitles: Record<WorkspaceSection, string> = {
   maintenance: "Maintenance",
   team: "Utilisateurs",
   references: "Références",
+  trash: "Corbeille",
   settings: "Paramètres",
   reports: "Rapports",
   notifications: "Notifications",

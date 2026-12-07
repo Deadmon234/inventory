@@ -13,10 +13,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { compare, hash } from 'bcryptjs';
 import { EmailOutboxService } from '../email/email-outbox.service.js';
+import { createBrandedEmail } from '../email/welcome-email.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PASSWORD_RESET_TTL_MS } from './auth.constants.js';
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const ACCESS_TOKEN_TTL = '15m';
 const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PASSWORD_RESET_RESPONSE = {
     message: 'Si un compte actif correspond à cette adresse, un lien de réinitialisation lui sera envoyé.',
 };
@@ -39,6 +42,7 @@ let AuthService = class AuthService {
                 email: true,
                 passwordHash: true,
                 active: true,
+                deletedAt: true,
                 tokenVersion: true,
                 role: { select: { name: true } },
             },
@@ -46,20 +50,49 @@ let AuthService = class AuthService {
         const passwordMatches = user
             ? await compare(password, user.passwordHash)
             : false;
-        if (!user || !user.active || !passwordMatches) {
+        if (!user || !user.active || user.deletedAt || !passwordMatches) {
             throw new UnauthorizedException('Invalid email or password');
         }
-        const payload = {
-            sub: user.id,
-            ver: user.tokenVersion,
-        };
-        const accessToken = await this.jwtService.signAsync(payload);
-        return {
-            accessToken,
-            tokenType: 'Bearer',
-            expiresIn: ACCESS_TOKEN_TTL_SECONDS,
-            user: this.toAuthenticatedUser(user),
-        };
+        return this.createSession(user);
+    }
+    async refresh(refreshToken) {
+        let payload;
+        try {
+            payload =
+                await this.jwtService.verifyAsync(refreshToken);
+        }
+        catch (error) {
+            if (error instanceof Error &&
+                ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) {
+                throw new UnauthorizedException('Invalid refresh session');
+            }
+            throw error;
+        }
+        if (payload.tokenUse !== 'refresh' ||
+            typeof payload.sub !== 'string' ||
+            !UUID_PATTERN.test(payload.sub) ||
+            !Number.isInteger(payload.ver) ||
+            payload.ver < 0) {
+            throw new UnauthorizedException('Invalid refresh session');
+        }
+        const user = await this.prisma.user.findUnique({
+            where: { id: payload.sub },
+            select: {
+                id: true,
+                email: true,
+                active: true,
+                deletedAt: true,
+                tokenVersion: true,
+                role: { select: { name: true } },
+            },
+        });
+        if (!user ||
+            !user.active ||
+            user.deletedAt ||
+            user.tokenVersion !== payload.ver) {
+            throw new UnauthorizedException('Invalid or revoked refresh session');
+        }
+        return this.createAccessSession(user);
     }
     async logout(userId) {
         const result = await this.prisma.user.updateMany({
@@ -73,16 +106,31 @@ let AuthService = class AuthService {
     async requestPasswordReset(email) {
         const user = await this.prisma.user.findUnique({
             where: { email: email.trim().toLowerCase() },
-            select: { id: true, email: true, active: true },
+            select: { id: true, email: true, active: true, deletedAt: true },
         });
-        if (!user?.active)
+        if (!user?.active || user.deletedAt)
             return PASSWORD_RESET_RESPONSE;
         const now = new Date();
         const token = randomBytes(32).toString('hex');
         const tokenHash = createHash('sha256').update(token).digest('hex');
         const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
-        const resetUrl = new URL('/reset-password', this.config.getOrThrow('FRONTEND_URL'));
+        const frontendUrl = this.config.getOrThrow('FRONTEND_URL');
+        const resetUrl = new URL('/reset-password', frontendUrl);
         resetUrl.searchParams.set('token', token);
+        const resetEmail = createBrandedEmail({
+            frontendUrl,
+            title: 'Réinitialisation de votre mot de passe',
+            greeting: 'Bonjour,',
+            paragraphs: [
+                'Une demande de réinitialisation du mot de passe de votre compte PEEX Inventory a été effectuée.',
+                'Ce lien à usage unique est valide pendant 30 minutes.',
+                'Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',
+            ],
+            action: {
+                label: 'Réinitialiser mon mot de passe',
+                url: resetUrl.toString(),
+            },
+        });
         await this.prisma.$transaction(async (transaction) => {
             const current = await transaction.passwordResetToken.findUnique({
                 where: { userId: user.id },
@@ -111,14 +159,7 @@ let AuthService = class AuthService {
                     purpose: 'PASSWORD_RESET',
                     deduplicationKey: `PASSWORD_RESET:${tokenHash}`,
                     subject: 'Réinitialisation de votre mot de passe PEEX Inventory',
-                    text: [
-                        'Bonjour,',
-                        '',
-                        'Une demande de réinitialisation du mot de passe de votre compte PEEX Inventory a été effectuée.',
-                        `Utilisez ce lien dans les 30 minutes : ${resetUrl.toString()}`,
-                        '',
-                        'Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',
-                    ].join('\n'),
+                    ...resetEmail,
                 },
             ]);
         });
@@ -135,10 +176,13 @@ let AuthService = class AuthService {
                     id: true,
                     userId: true,
                     expiresAt: true,
-                    user: { select: { active: true } },
+                    user: { select: { active: true, deletedAt: true } },
                 },
             });
-            if (!reset || reset.expiresAt <= now || !reset.user.active) {
+            if (!reset ||
+                reset.expiresAt <= now ||
+                !reset.user.active ||
+                reset.user.deletedAt) {
                 throw new BadRequestException('Le lien de réinitialisation est invalide ou expiré.');
             }
             const consumed = await transaction.passwordResetToken.deleteMany({
@@ -148,7 +192,7 @@ let AuthService = class AuthService {
                 throw new BadRequestException('Le lien de réinitialisation est invalide ou expiré.');
             }
             const updated = await transaction.user.updateMany({
-                where: { id: reset.userId, active: true },
+                where: { id: reset.userId, active: true, deletedAt: null },
                 data: {
                     passwordHash,
                     tokenVersion: { increment: 1 },
@@ -174,6 +218,32 @@ let AuthService = class AuthService {
             email: user.email,
             role: user.role.name,
         };
+    }
+    async createAccessSession(user) {
+        const payload = {
+            sub: user.id,
+            ver: user.tokenVersion,
+            tokenUse: 'access',
+        };
+        const accessToken = await this.jwtService.signAsync(payload, {
+            expiresIn: ACCESS_TOKEN_TTL,
+        });
+        return {
+            accessToken,
+            tokenType: 'Bearer',
+            expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+            user: this.toAuthenticatedUser(user),
+        };
+    }
+    async createSession(user) {
+        const accessSession = await this.createAccessSession(user);
+        const payload = {
+            sub: user.id,
+            ver: user.tokenVersion,
+            tokenUse: 'refresh',
+        };
+        const refreshToken = await this.jwtService.signAsync(payload);
+        return { ...accessSession, refreshToken };
     }
 };
 AuthService = __decorate([

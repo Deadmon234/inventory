@@ -2,11 +2,13 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -74,6 +76,10 @@ export class CreateLocationDto {
 }
 
 export class CreateEmployeeDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['EMPLOYEE', 'STAGIAIRE'])
+  type?: 'EMPLOYEE' | 'STAGIAIRE';
+
   @Transform(trim)
   @IsString()
   @MinLength(1)
@@ -92,13 +98,12 @@ export class CreateEmployeeDto {
   @MaxLength(100)
   lastname!: string;
 
-  @IsOptional()
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
   @IsEmail()
   @MaxLength(255)
-  email?: string | null;
+  email!: string;
 
   @IsOptional()
   @Transform(trim)
@@ -148,6 +153,10 @@ export class UpdateLocationDto extends UpdateCategoryDto {
 }
 
 export class UpdateEmployeeDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['EMPLOYEE', 'STAGIAIRE'])
+  type?: 'EMPLOYEE' | 'STAGIAIRE';
+
   @IsOptional()
   @Transform(trim)
   @IsString()
