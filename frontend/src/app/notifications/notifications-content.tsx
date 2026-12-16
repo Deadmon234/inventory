@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { NotificationDetailDialog } from "@/components/notification-detail-dialog";
+import { NotificationLogo } from "@/components/notification-logo";
 import {
   ApiError,
   clearSession,
@@ -158,10 +159,13 @@ export default function NotificationsContent() {
             className={item.readAt ? "notification-row" : "notification-row notification-row-unread"}
             key={item.id}
           >
-            <div>
-              <strong>{item.title}</strong>
-              <p>{item.message}</p>
-              <small>{formatNotificationDate(item.createdAt)}</small>
+            <div className="notification-row-content">
+              <NotificationLogo />
+              <div className="notification-row-copy">
+                <strong>{item.title}</strong>
+                <p>{item.message}</p>
+                <small>{formatNotificationDate(item.createdAt)}</small>
+              </div>
             </div>
             <div className="notification-row-actions">
               <button type="button" onClick={() => openNotification(item)}>

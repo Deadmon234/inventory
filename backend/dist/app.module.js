@@ -20,6 +20,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { EmailModule } from './email/email.module.js';
 import { TrashModule } from './trash/trash.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -46,6 +47,7 @@ AppModule = __decorate([
             ReportsModule,
             EmailModule,
             TrashModule,
+            AssistantModule,
             ObserveModule.forRoot({
                 enabled: process.env.NODE_ENV === 'production',
                 appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',

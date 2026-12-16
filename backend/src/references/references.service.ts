@@ -113,27 +113,32 @@ export class ReferencesService {
 
   // Crée un profil employé ou stagiaire et prépare son message de bienvenue.
   async createEmployee(dto: CreateEmployeeDto) {
-    if (dto.departmentId) {
-      const department = await this.prisma.department.findFirst({
-        where: { id: dto.departmentId, active: true, deletedAt: null },
-        select: { id: true },
-      });
-      if (!department) {
-        throw new BadRequestException(
-          'Le département est introuvable ou inactif.',
-        );
-      }
+    const department = dto.departmentId
+      ? await this.prisma.department.findFirst({
+          where: { id: dto.departmentId, active: true, deletedAt: null },
+          select: { id: true, name: true },
+        })
+      : null;
+    if (dto.departmentId && !department) {
+      throw new BadRequestException(
+        'Le département est introuvable ou inactif.',
+      );
     }
     const type = dto.type ?? 'EMPLOYEE';
     const email = dto.email.trim().toLowerCase();
     const firstName = dto.firstname.trim();
     const lastName = dto.lastname.trim();
     const matricule = dto.matricule.trim().toUpperCase();
+    const phone = dto.phone?.trim() || null;
+    const position = dto.position?.trim() || null;
     const welcomeEmail = createWelcomeEmail({
       kind: type,
       recipientName: `${firstName} ${lastName}`,
       referenceCode: matricule,
       frontendUrl: this.config.getOrThrow<string>('FRONTEND_URL'),
+      ...(department ? { departmentName: department.name } : {}),
+      ...(position ? { position } : {}),
+      ...(phone ? { phone } : {}),
     });
 
     return this.createWithUniqueCode(
@@ -146,9 +151,9 @@ export class ReferencesService {
               firstname: firstName,
               lastname: lastName,
               email,
-              phone: dto.phone?.trim() || null,
+              phone,
               departmentId: dto.departmentId ?? null,
-              position: dto.position?.trim() || null,
+              position,
             },
             include: { department: { select: { id: true, name: true } } },
           });

@@ -1,10 +1,10 @@
 # Configurer l’envoi des e-mails
 
-L’API utilise SMTP pour envoyer les liens de récupération de mot de passe, les notifications d’incident et de maintenance, ainsi que les courriels de bienvenue des employés, stagiaires et utilisateurs. Les nouveaux messages HTML sont conçus avec le logo `peexit_logo.jpg` et les couleurs PEEX (vert et jaune-vert). Les messages sont d’abord conservés dans la file `EmailOutbox`; si SMTP n’est pas disponible, le worker retente l’envoi et conserve l’état d’échec.
+L’API utilise SMTP pour envoyer les liens de récupération de mot de passe, les notifications d’incident et de maintenance, ainsi que les courriels de bienvenue des employés, stagiaires et utilisateurs. Les nouveaux messages HTML sont conçus avec le logo `Logo PeeX Inventory moderne.png` et les couleurs PEEX (vert et jaune-vert). Les messages sont d’abord conservés dans la file `EmailOutbox`; si SMTP n’est pas disponible, le worker retente l’envoi et conserve l’état d’échec.
 
 Lorsqu’un compte utilisateur est créé, le courriel contient un lien sécurisé à usage unique, valide 30 minutes, pour définir son mot de passe. Aucun mot de passe n’est envoyé par e-mail. Pour envoyer les courriels de bienvenue aux employés et stagiaires, leur adresse e-mail est obligatoire à la création.
 
-Le logo est chargé depuis `FRONTEND_URL/peexit_logo.jpg`; cette URL doit être accessible depuis les clients de messagerie des destinataires.
+Le logo est chargé depuis `FRONTEND_URL/Logo%20PeeX%20Inventory%20moderne.png`; cette URL doit être accessible depuis les clients de messagerie des destinataires.
 
 ## 1. Récupérer les paramètres du fournisseur
 

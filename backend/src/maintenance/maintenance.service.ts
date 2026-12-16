@@ -299,7 +299,7 @@ export class MaintenanceService {
         [technicianId],
         {
           title: `Maintenance planifiée · ${maintenance.reference}`,
-          message: `${maintenance.equipment.code} · ${maintenance.interventionType}`,
+          message: `Une intervention de maintenance « ${maintenance.interventionType} » a été planifiée pour l’équipement « ${maintenance.equipment.name} » (code : ${maintenance.equipment.code}, référence : ${maintenance.reference}).`,
           entityType: 'MAINTENANCE',
           entityId: maintenance.id,
         },
@@ -471,7 +471,7 @@ export class MaintenanceService {
           [maintenance.technicianId],
           {
             title: `Maintenance ${maintenance.reference} · ${maintenance.status}`,
-            message: `${maintenance.equipment.code} · ${maintenance.interventionType}`,
+            message: `Le statut de l’intervention « ${maintenance.reference} » est passé à « ${maintenance.status} » pour l’équipement « ${maintenance.equipment.name} » (code : ${maintenance.equipment.code}).`,
             entityType: 'MAINTENANCE',
             entityId: maintenance.id,
           },
@@ -593,7 +593,7 @@ export class MaintenanceService {
         [dto.technicianId],
         {
           title: `Maintenance assignée · ${maintenance.reference}`,
-          message: `${maintenance.equipment.code} · ${maintenance.interventionType}`,
+          message: `Le technicien responsable de l’intervention « ${maintenance.reference} » (${maintenance.interventionType}) a été modifié pour l’équipement « ${maintenance.equipment.name} » (code : ${maintenance.equipment.code}).`,
           entityType: 'MAINTENANCE',
           entityId: maintenance.id,
         },

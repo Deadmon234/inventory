@@ -96,7 +96,7 @@ describe('UsersService', () => {
           recipient: 'agent@example.test',
           purpose: 'ACCOUNT_SETUP',
           subject: expect.stringContaining('Agent'),
-          html: expect.stringContaining('peexit_logo.jpg'),
+          html: expect.stringContaining('Logo%20PeeX%20Inventory%20moderne.png'),
         }),
       ],
     );

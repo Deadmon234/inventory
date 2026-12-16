@@ -19,6 +19,7 @@ import {
   type NotificationList,
 } from "@/lib/notifications";
 import { NotificationDetailDialog } from "@/components/notification-detail-dialog";
+import { NotificationLogo } from "@/components/notification-logo";
 
 export function NotificationCenter() {
   const token = useSyncExternalStore(
@@ -173,9 +174,14 @@ export function NotificationCenter() {
                 className={item.readAt ? "notification-item" : "notification-item notification-item-unread"}
                 onClick={() => openNotification(item)}
               >
-                <strong>{item.title}</strong>
-                <span>{item.message}</span>
-                <small>{formatNotificationDate(item.createdAt)}</small>
+                <span className="notification-message-layout">
+                  <NotificationLogo />
+                  <span className="notification-message-content">
+                    <strong>{item.title}</strong>
+                    <span>{item.message}</span>
+                    <small>{formatNotificationDate(item.createdAt)}</small>
+                  </span>
+                </span>
               </button>
             ))}
             {list && list.items.length === 0 ? (

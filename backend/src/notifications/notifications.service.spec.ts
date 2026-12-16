@@ -8,9 +8,11 @@ import type { Prisma } from '@prisma/client';
 describe('NotificationsService', () => {
   const prisma = {
     appSetting: { findUniqueOrThrow: vi.fn() },
+    maintenanceRecord: { findMany: vi.fn() },
     user: { findMany: vi.fn() },
     employee: { findMany: vi.fn() },
     notification: { createManyAndReturn: vi.fn() },
+    $transaction: vi.fn(),
   };
   const transaction = {
     appSetting: prisma.appSetting,
@@ -26,6 +28,7 @@ describe('NotificationsService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((callback) => callback(transaction));
     const module = await Test.createTestingModule({
       providers: [
         NotificationsService,
@@ -102,7 +105,9 @@ describe('NotificationsService', () => {
           recipient: 'manager@peex.example',
           purpose: 'NOTIFICATION',
           deduplicationKey: 'NOTIFICATION:notification-1',
-          html: expect.stringContaining('Bonjour Mariam Ndiaye,'),
+          html: expect.stringMatching(
+            /Logo%20PeeX%20Inventory%20moderne\.png[\s\S]*Bonjour Mariam Ndiaye,/,
+          ),
         }),
         expect.objectContaining({
           userId: 'reporter-id',
@@ -212,5 +217,39 @@ describe('NotificationsService', () => {
 
     expect(prisma.notification.createManyAndReturn).not.toHaveBeenCalled();
     expect(emailOutbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('formats overdue maintenance reminders with the equipment name and code', async () => {
+    prisma.appSetting.findUniqueOrThrow.mockResolvedValue({
+      notificationsEnabled: true,
+      maintenanceAlerts: true,
+    });
+    prisma.maintenanceRecord.findMany.mockResolvedValue([
+      {
+        id: 'maintenance-id',
+        reference: 'MAI-2026-12345678',
+        interventionType: 'Maintenance préventive',
+        technicianId: 'technician-id',
+        equipment: { code: 'EQ-001', name: 'Ordinateur Dell' },
+      },
+    ]);
+    prisma.user.findMany.mockResolvedValue([]);
+    prisma.notification.createManyAndReturn.mockResolvedValue([]);
+
+    await service.ensureOverdueReminders();
+
+    expect(prisma.notification.createManyAndReturn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({
+            title: 'Maintenance en retard · MAI-2026-12345678',
+            message:
+              'L’intervention « MAI-2026-12345678 » (Maintenance préventive) est en retard pour l’équipement « Ordinateur Dell » (code : EQ-001).',
+            entityType: 'MAINTENANCE',
+            entityId: 'maintenance-id',
+          }),
+        ],
+      }),
+    );
   });
 });

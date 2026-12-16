@@ -44,12 +44,19 @@ describe('ReferencesService', () => {
   });
 
   it('creates a stagiaire reference with the STAGIAIRE type', async () => {
+    prisma.department.findFirst.mockResolvedValue({
+      id: 'department-id',
+      name: 'Opérations',
+    });
     await service.createEmployee({
       type: 'STAGIAIRE',
       matricule: 'stg001',
       firstname: 'Awa',
       lastname: 'Diallo',
       email: 'AWA@EXAMPLE.TEST',
+      departmentId: 'department-id',
+      position: 'Assistante',
+      phone: '0123456789',
     });
 
     expect(transaction.employee.create).toHaveBeenCalledWith(
@@ -61,18 +68,20 @@ describe('ReferencesService', () => {
         }),
       }),
     );
-    expect(emailOutbox.enqueue).toHaveBeenCalledWith(
-      transaction,
-      [
-        expect.objectContaining({
-          userId: null,
-          recipient: 'awa@example.test',
-          purpose: 'WELCOME',
-          subject: expect.stringContaining('stagiaire'),
-          html: expect.stringContaining('#0c6047'),
-        }),
-      ],
-    );
+    expect(emailOutbox.enqueue).toHaveBeenCalledWith(transaction, [
+      expect.objectContaining({
+        userId: null,
+        recipient: 'awa@example.test',
+        purpose: 'WELCOME',
+        subject: expect.stringContaining('stagiaire'),
+        text: expect.stringMatching(
+          /Profil : stagiaire[\s\S]*Nom complet : Awa Diallo[\s\S]*Matricule : STG001[\s\S]*Département : Opérations[\s\S]*Fonction : Assistante[\s\S]*Téléphone : 0123456789/,
+        ),
+        html: expect.stringMatching(
+          /Récapitulatif du profil[\s\S]*Matricule[\s\S]*STG001[\s\S]*Département[\s\S]*Opérations/,
+        ),
+      }),
+    ]);
   });
 
   it('defaults employees without a provided type to EMPLOYEE', async () => {
@@ -85,9 +94,21 @@ describe('ReferencesService', () => {
 
     expect(transaction.employee.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ type: 'EMPLOYEE' }),
+        data: expect.objectContaining({
+          type: 'EMPLOYEE',
+          matricule: 'EMP001',
+        }),
       }),
     );
+    expect(emailOutbox.enqueue).toHaveBeenCalledWith(transaction, [
+      expect.objectContaining({
+        recipient: 'awa@example.test',
+        purpose: 'WELCOME',
+        subject: expect.stringContaining('employé'),
+        text: expect.stringContaining('Nom complet : Awa Diallo'),
+        html: expect.stringContaining('Récapitulatif du profil'),
+      }),
+    ]);
   });
 
   it('updates the type of an existing employee reference', async () => {

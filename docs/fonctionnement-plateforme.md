@@ -17,6 +17,10 @@ La plateforme est composée de trois parties :
   dans `backend/prisma/schema.prisma` et son historique dans
   `backend/prisma/migrations/`.
 
+Pour repérer les notions objet, les routes frontend/backend, les jointures,
+les sous-requêtes, les contraintes, les index et les migrations, consulter le
+[guide de repérage technique](./guide-reperage-technique.md).
+
 En développement, le frontend utilise le port `3000` et l’API le port `3001`
 par défaut. La variable `NEXT_PUBLIC_API_URL` configure l’URL de l’API côté
 frontend; `PORT` et `FRONTEND_URL` configurent le serveur backend.
@@ -53,7 +57,7 @@ de vie NestJS.
 | Références | Gestion des catégories, départements, emplacements et profils employés/stagiaires. Les références inactives conservent leur historique. |
 | Utilisateurs et paramètres | Administration des comptes et des paramètres globaux réservée à ADMIN. Le dernier compte ADMIN actif est protégé. |
 | Tableau de bord et rapports | Agrégation des compteurs et activités. Les rapports peuvent être filtrés par dates, département, emplacement et catégorie. |
-| Notifications | Notifications persistées par destinataire, marquage comme lu et rappels quotidiens de maintenance échue lorsque les options sont activées. |
+| Notifications | Notifications persistées par destinataire, marquage comme lu et rappels quotidiens de maintenance échue lorsque les options sont activées. Les messages de maintenance identifient l’intervention et son équipement par nom, code et référence. |
 | Corbeille | Suppression logique des enregistrements pris en charge, restauration et purge définitive réservée à ADMIN. Les relations et les permissions métier sont vérifiées. |
 | E-mails | Les messages sont enregistrés dans `EmailOutbox`, puis envoyés par un worker SMTP avec tentatives différées. Sans SMTP configuré, ils restent en attente. |
 

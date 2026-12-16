@@ -51,15 +51,15 @@ export declare class ReferencesService {
             id: string;
             status: string;
             createdAt: Date;
+            position: string | null;
+            phone: string | null;
             email: string | null;
             deletedAt: Date | null;
             departmentId: string | null;
             matricule: string;
             firstname: string;
             lastname: string;
-            phone: string | null;
             type: string;
-            position: string | null;
         })[];
     }>;
     createCategory(dto: CreateCategoryDto): Promise<{
@@ -105,15 +105,15 @@ export declare class ReferencesService {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
     updateCategory(id: string, dto: UpdateCategoryDto): Promise<{
         name: string;
@@ -158,15 +158,15 @@ export declare class ReferencesService {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
     setCategoryActive(id: string, active: boolean): Promise<{
         name: string;
@@ -201,15 +201,15 @@ export declare class ReferencesService {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
     private createWithUniqueCode;
     private updateWithPersistenceErrors;

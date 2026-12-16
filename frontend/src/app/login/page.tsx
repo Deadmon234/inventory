@@ -88,8 +88,13 @@ export default function LoginPage() {
         {/* Présentation de PEEX Inventory et aperçu visuel du parc. */}
         <section className="login-showcase" aria-label="Présentation de PEEX Inventory">
           <Link className="login-brand" href="/" aria-label="PEEX Inventory, accueil">
-            <Image src="/peexit_logo.jpg" width={112} height={48} alt="PEEX" priority />
-            <span>INVENTORY</span>
+            <Image
+              src="/Logo PeeX Inventory moderne.png"
+              width={150}
+              height={100}
+              alt="PEEX Inventory"
+              priority
+            />
           </Link>
           <div className="login-showcase-copy">
             <span className="login-kicker"><i /> GESTION INTELLIGENTE DU PARC</span>

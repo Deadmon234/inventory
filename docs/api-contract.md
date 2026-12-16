@@ -255,6 +255,12 @@ Toutes les routes exigent un JWT Bearer. Les listes et lectures ordinaires exclu
 
 - `GET /api/reports/filters` — `ADMIN`, `RESPONSABLE`, `SUPERVISEUR`; retourne les catégories, départements et emplacements actifs utilisables comme filtres.
 - `GET /api/reports?from=&to=&departmentId=&locationId=&categoryId=` — retourne les indicateurs du parc, des incidents, des maintenances et des affectations selon les filtres. Les dates peuvent être de type date ISO ou date-heure.
+
+### Assistant IA — implémenté
+
+- `POST /api/assistant/chat` — tous les rôles authentifiés. Requête : `{ "message": "Comment déclarer une panne ?", "history": [{ "role": "user", "content": "..." }] }`; `history` est facultatif et limité à 10 messages `user`/`assistant`. La question et chaque message d’historique sont limités à 2 000 caractères. Réponse : `{ "answer": "..." }`.
+- L’assistant répond à partir du guide statique des fonctionnalités et rôles PEEX Inventory. Il ne consulte aucune donnée métier et n’exécute pas d’action; la garde JWT vérifie uniquement le compte connecté. Les échanges ne sont pas enregistrés par PEEX; la requête OpenAI désactive le stockage de réponse avec `store: false`. Les questions et l’historique sont transmis à OpenAI pour générer la réponse; ne pas y inclure de données confidentielles.
+- `OPENAI_API_KEY` est requis dans l’environnement backend; `OPENAI_MODEL` est facultatif et vaut `gpt-4.1-mini` par défaut. Clé absente ou configuration refusée : `503`; erreur du fournisseur : `502`; délai dépassé : `504`.
 - La page frontend `/reports` exporte les indicateurs et répartitions courants en CSV ou PDF; le PDF est généré côté client et ne nécessite pas de route API dédiée.
 
 ### Affectations — implémenté

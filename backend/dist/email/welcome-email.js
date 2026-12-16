@@ -17,19 +17,38 @@ function escapeHtml(value) {
         "'": '&#39;',
     })[character] ?? character);
 }
-export function createBrandedEmail({ frontendUrl, title, greeting, paragraphs, action, }) {
-    const logoUrl = new URL('/peexit_logo.jpg', frontendUrl).toString();
+export function createBrandedEmail({ frontendUrl, title, greeting, paragraphs, details, closingParagraphs = [], action, }) {
+    const logoUrl = new URL('/Logo PeeX Inventory moderne.png', frontendUrl).toString();
     const text = [
         greeting,
         '',
         title,
         '',
         ...paragraphs,
+        ...(details?.length
+            ? [
+                '',
+                'Récapitulatif du profil',
+                ...details.map(({ label, value }) => `${label} : ${value}`),
+            ]
+            : []),
+        ...(closingParagraphs.length ? ['', ...closingParagraphs] : []),
         ...(action ? ['', `${action.label} : ${action.url}`] : []),
         '',
         'PEEX Inventory · Peex Exchange',
     ].join('\n');
     const htmlParagraphs = paragraphs
+        .map((paragraph) => `<p style="margin:0 0 16px;color:#34443c;font-size:15px;line-height:1.6">${escapeHtml(paragraph)}</p>`)
+        .join('');
+    const detailMarkup = details?.length
+        ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;border:1px solid #e3ebe6;border-collapse:collapse">
+      <tr><th colspan="2" align="left" style="padding:12px 14px;background:#f4f8f5;color:#0c6047;font-size:14px">Récapitulatif du profil</th></tr>
+      ${details
+            .map(({ label, value }) => `<tr><th align="left" style="width:38%;padding:10px 14px;border-top:1px solid #e3ebe6;color:#526158;font-size:14px;font-weight:600">${escapeHtml(label)}</th><td style="padding:10px 14px;border-top:1px solid #e3ebe6;color:#17231e;font-size:14px">${escapeHtml(value)}</td></tr>`)
+            .join('')}
+    </table>`
+        : '';
+    const htmlClosingParagraphs = closingParagraphs
         .map((paragraph) => `<p style="margin:0 0 16px;color:#34443c;font-size:15px;line-height:1.6">${escapeHtml(paragraph)}</p>`)
         .join('');
     const actionMarkup = action
@@ -43,13 +62,15 @@ export function createBrandedEmail({ frontendUrl, title, greeting, paragraphs, a
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3ebe6;border-radius:12px;overflow:hidden">
           <tr><td height="7" bgcolor="#dce96b" style="height:7px;font-size:0;line-height:0">&nbsp;</td></tr>
           <tr><td style="padding:24px 32px 18px;background:#ffffff">
-            <img src="${escapeHtml(logoUrl)}" width="150" alt="Peex Exchange" style="display:block;width:150px;max-width:100%;height:auto;border:0">
+            <img src="${escapeHtml(logoUrl)}" width="180" alt="PEEX Inventory" style="display:block;width:180px;max-width:100%;height:auto;border:0">
           </td></tr>
           <tr><td style="padding:28px 32px 32px">
             <p style="margin:0 0 8px;color:#78837d;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">PEEX INVENTORY</p>
             <h1 style="margin:0 0 22px;color:#0c6047;font-size:26px;line-height:1.25">${escapeHtml(title)}</h1>
             <p style="margin:0 0 16px;color:#17231e;font-size:16px;line-height:1.6">${escapeHtml(greeting)}</p>
             ${htmlParagraphs}
+            ${detailMarkup}
+            ${htmlClosingParagraphs}
             ${actionMarkup}
             <div style="margin-top:24px;padding:14px 16px;border-left:4px solid #dce96b;background:#f5f8ee;color:#526158;font-size:13px;line-height:1.5">
               Pour toute question, contactez l’administrateur de votre organisation.
@@ -99,8 +120,24 @@ export function createWelcomeEmail(options) {
             greeting: `Bonjour ${options.recipientName},`,
             paragraphs: [
                 `Votre profil de ${profile} a été ajouté à PEEX Inventory par un administrateur.`,
-                `Votre matricule de référence : ${options.referenceCode}.`,
-                'Ce profil ne permet pas à lui seul de se connecter. Contactez votre administrateur si vous avez également besoin d’un compte utilisateur.',
+            ],
+            details: [
+                { label: 'Profil', value: profile },
+                { label: 'Nom complet', value: options.recipientName },
+                { label: 'Matricule', value: options.referenceCode },
+                ...(options.departmentName
+                    ? [{ label: 'Département', value: options.departmentName }]
+                    : []),
+                ...(options.position
+                    ? [{ label: 'Fonction', value: options.position }]
+                    : []),
+                ...(options.phone
+                    ? [{ label: 'Téléphone', value: options.phone }]
+                    : []),
+            ],
+            closingParagraphs: [
+                'Ce profil sert de référence pour la gestion des affectations et ne permet pas à lui seul de se connecter à la plateforme.',
+                'Pour obtenir un accès utilisateur, veuillez contacter l’administrateur de votre organisation.',
             ],
         });
     return {

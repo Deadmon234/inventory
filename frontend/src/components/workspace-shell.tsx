@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState, useSyncExternalStore } from "react";
 import { GuestAccess } from "./guest-access";
+import { AssistantWidget } from "./assistant-widget";
 import { Icon, type IconName } from "./icon";
 import { NotificationCenter } from "./notification-center";
 import { WorkspaceUserIdentity } from "./workspace-user-identity";
@@ -97,14 +98,13 @@ export function WorkspaceShell({
         >
           <span className="brand-image">
             <Image
-              src="/peexit_logo.jpg"
-              width={200}
-              height={200}
-              alt="PeeX Peers Exchange"
+              src="/Logo PeeX Inventory moderne.png"
+              width={150}
+              height={100}
+              alt="PEEX Inventory"
               priority
             />
           </span>
-          <span className="brand-caption">INVENTORY</span>
         </Link>
 
         <button
@@ -269,6 +269,7 @@ export function WorkspaceShell({
           children
         )}
       </main>
+      {sessionUser ? <AssistantWidget /> : null}
     </div>
   );
 }

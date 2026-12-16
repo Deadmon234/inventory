@@ -116,6 +116,7 @@ let NotificationsService = class NotificationsService {
             select: {
                 id: true,
                 reference: true,
+                interventionType: true,
                 technicianId: true,
                 equipment: { select: { code: true, name: true } },
             },
@@ -135,7 +136,7 @@ let NotificationsService = class NotificationsService {
             userId,
             deduplicationKey: `REMINDER:${maintenance.id}:${today}:${userId}`,
             title: `Maintenance en retard · ${maintenance.reference}`,
-            message: `${maintenance.equipment.code} · ${maintenance.equipment.name} — intervention planifiée non démarrée.`,
+            message: `L’intervention « ${maintenance.reference} » (${maintenance.interventionType}) est en retard pour l’équipement « ${maintenance.equipment.name} » (code : ${maintenance.equipment.code}).`,
             entityType: 'MAINTENANCE',
             entityId: maintenance.id,
         })));

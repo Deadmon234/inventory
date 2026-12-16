@@ -47,15 +47,15 @@ export declare class ReferencesController {
             id: string;
             status: string;
             createdAt: Date;
+            position: string | null;
+            phone: string | null;
             email: string | null;
             deletedAt: Date | null;
             departmentId: string | null;
             matricule: string;
             firstname: string;
             lastname: string;
-            phone: string | null;
             type: string;
-            position: string | null;
         })[];
     }>;
     createCategory(body: CreateCategoryDto): Promise<{
@@ -101,15 +101,15 @@ export declare class ReferencesController {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
     updateCategory(id: string, body: UpdateCategoryDto): Promise<{
         name: string;
@@ -154,15 +154,15 @@ export declare class ReferencesController {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
     setCategoryActive(id: string, body: SetReferenceActiveDto): Promise<{
         name: string;
@@ -197,14 +197,14 @@ export declare class ReferencesController {
         id: string;
         status: string;
         createdAt: Date;
+        position: string | null;
+        phone: string | null;
         email: string | null;
         deletedAt: Date | null;
         departmentId: string | null;
         matricule: string;
         firstname: string;
         lastname: string;
-        phone: string | null;
         type: string;
-        position: string | null;
     }>;
 }

@@ -31,6 +31,7 @@ describe('MaintenanceService', () => {
     auditLog: { findMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   };
+  const notifications = { publish: vi.fn() };
   const admin = {
     id: 'admin-id',
     email: 'admin@example.invalid',
@@ -50,7 +51,7 @@ describe('MaintenanceService', () => {
       providers: [
         MaintenanceService,
         { provide: EquipmentStatusService, useValue: { synchronize: vi.fn() } },
-        { provide: NotificationsService, useValue: { publish: vi.fn() } },
+        { provide: NotificationsService, useValue: notifications },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -105,7 +106,7 @@ describe('MaintenanceService', () => {
       reference: 'MAI-2026-12345678',
       status: 'PLANNED',
       interventionType: 'Maintenance préventive',
-      equipment: { code: 'EQ-001' },
+      equipment: { code: 'EQ-001', name: 'Ordinateur Dell' },
     });
 
     await expect(
@@ -141,6 +142,18 @@ describe('MaintenanceService', () => {
           entityId: 'maintenance-id',
         }),
       }),
+    );
+    expect(notifications.publish).toHaveBeenCalledWith(
+      prisma,
+      'audit-id',
+      [technician.id],
+      {
+        title: 'Maintenance planifiée · MAI-2026-12345678',
+        message:
+          'Une intervention de maintenance « Maintenance préventive » a été planifiée pour l’équipement « Ordinateur Dell » (code : EQ-001, référence : MAI-2026-12345678).',
+        entityType: 'MAINTENANCE',
+        entityId: 'maintenance-id',
+      },
     );
   });
 
@@ -209,7 +222,7 @@ describe('MaintenanceService', () => {
         status: 'IN_PROGRESS',
         technicianId: technician.id,
         interventionType: 'Diagnostic',
-        equipment: { code: 'EQ-001' },
+        equipment: { code: 'EQ-001', name: 'Ordinateur Dell' },
       });
     prisma.maintenanceRecord.updateMany.mockResolvedValue({ count: 1 });
     prisma.equipment.findFirst.mockResolvedValue({
@@ -247,6 +260,18 @@ describe('MaintenanceService', () => {
           },
         }),
       }),
+    );
+    expect(notifications.publish).toHaveBeenCalledWith(
+      prisma,
+      'audit-id',
+      [technician.id],
+      {
+        title: 'Maintenance MAI-2026-12345678 · IN_PROGRESS',
+        message:
+          'Le statut de l’intervention « MAI-2026-12345678 » est passé à « IN_PROGRESS » pour l’équipement « Ordinateur Dell » (code : EQ-001).',
+        entityType: 'MAINTENANCE',
+        entityId: 'maintenance-id',
+      },
     );
   });
 
@@ -328,7 +353,7 @@ describe('MaintenanceService', () => {
       status: 'IN_PROGRESS',
       technicianId: technician.id,
       interventionType: 'Diagnostic',
-      equipment: { code: 'EQ-001' },
+      equipment: { code: 'EQ-001', name: 'Ordinateur Dell' },
     });
     await expect(
       service.assignTechnician(
@@ -337,6 +362,18 @@ describe('MaintenanceService', () => {
         admin,
       ),
     ).resolves.toMatchObject({ technicianId: technician.id });
+    expect(notifications.publish).toHaveBeenCalledWith(
+      prisma,
+      'audit-id',
+      [technician.id],
+      {
+        title: 'Maintenance assignée · MAI-2026-12345678',
+        message:
+          'Le technicien responsable de l’intervention « MAI-2026-12345678 » (Diagnostic) a été modifié pour l’équipement « Ordinateur Dell » (code : EQ-001).',
+        entityType: 'MAINTENANCE',
+        entityId: 'maintenance-id',
+      },
+    );
   });
 
   it('rejects missing interventions', async () => {

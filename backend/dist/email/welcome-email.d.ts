@@ -3,6 +3,9 @@ type WelcomeEmailOptions = {
     recipientName: string;
     referenceCode: string;
     frontendUrl: string;
+    departmentName?: string;
+    position?: string;
+    phone?: string;
 } | {
     kind: 'USER';
     role: string;
@@ -14,6 +17,11 @@ type BrandedEmailOptions = {
     title: string;
     greeting: string;
     paragraphs: string[];
+    details?: {
+        label: string;
+        value: string;
+    }[];
+    closingParagraphs?: string[];
     action?: {
         label: string;
         url: string;
@@ -25,6 +33,6 @@ export type WelcomeEmailContent = {
     html: string;
 };
 export declare function getRoleDisplayLabel(role: string): string;
-export declare function createBrandedEmail({ frontendUrl, title, greeting, paragraphs, action, }: BrandedEmailOptions): Pick<WelcomeEmailContent, 'text' | 'html'>;
+export declare function createBrandedEmail({ frontendUrl, title, greeting, paragraphs, details, closingParagraphs, action, }: BrandedEmailOptions): Pick<WelcomeEmailContent, 'text' | 'html'>;
 export declare function createWelcomeEmail(options: WelcomeEmailOptions): WelcomeEmailContent;
 export {};

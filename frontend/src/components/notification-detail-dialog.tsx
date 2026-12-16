@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ModalDialog } from "@/components/modal-dialog";
+import { NotificationLogo } from "@/components/notification-logo";
 import {
   formatNotificationDate,
   type AppNotification,
@@ -74,7 +75,10 @@ export function NotificationDetailDialog({
         </header>
         <div className="inventory-dialog-body notification-detail-body">
           <section className="notification-detail-message">
-            <h3>Message</h3>
+            <div className="notification-detail-message-heading">
+              <NotificationLogo />
+              <h3>Message</h3>
+            </div>
             <p>{item.message}</p>
           </section>
           <p className="notification-detail-status" role="status">
