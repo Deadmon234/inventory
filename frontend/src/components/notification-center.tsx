@@ -90,6 +90,7 @@ export function NotificationCenter() {
                 ...item,
                 readAt: item.readAt ?? new Date().toISOString(),
               })),
+              nextCursor: current.nextCursor,
             }
           : current,
       );
@@ -116,6 +117,7 @@ export function NotificationCenter() {
               items: current.items.map((entry) =>
                 entry.id === item.id ? updated : entry,
               ),
+              nextCursor: current.nextCursor,
             }
           : current,
       );

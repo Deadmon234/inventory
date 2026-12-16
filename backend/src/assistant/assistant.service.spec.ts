@@ -53,7 +53,7 @@ describe('AssistantService', () => {
       service.reply({
         message: 'Comment déclarer une panne ?',
         history: [{ role: 'user', content: 'Bonjour' }],
-      }),
+      }, 'AGENT'),
     ).resolves.toEqual({ answer: 'Ouvrez Incidents.' });
 
     const [url, options] = fetchMock.mock.calls[0] ?? [];
@@ -76,6 +76,7 @@ describe('AssistantService', () => {
       store: false,
     });
     expect(body.instructions).toContain('Tu ne peux ni consulter les enregistrements');
+    expect(body.instructions).toContain('Le compte connecté a le rôle agent');
     expect(body.input).toEqual([
       { role: 'user', content: 'Bonjour' },
       { role: 'user', content: 'Comment déclarer une panne ?' },
@@ -86,14 +87,14 @@ describe('AssistantService', () => {
     configValues.OPENAI_API_KEY = '';
 
     await expect(
-      service.reply({ message: 'Comment déclarer un incident ?' }),
+      service.reply({ message: 'Comment déclarer un incident ?' }, 'ADMIN'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('rejects whitespace-only questions', async () => {
     await expect(
-      service.reply({ message: '   ' }),
+      service.reply({ message: '   ' }, 'AGENT'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -107,11 +108,58 @@ describe('AssistantService', () => {
     );
 
     await expect(
-      service.reply({ message: 'Comment déclarer un incident ?' }),
+      service.reply({ message: 'Comment déclarer un incident ?' }, 'TECHNICIEN'),
     ).rejects.toMatchObject({
       status: 503,
       message: expect.not.stringContaining('sensitive upstream detail'),
     });
+  });
+
+  it('retries transient OpenAI rate limits and returns the successful answer', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              type: 'rate_limit_error',
+              code: 'rate_limit_exceeded',
+            },
+          }),
+          { status: 429, headers: { 'Retry-After': '0' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ output_text: 'Réponse disponible.' }), {
+          status: 200,
+        }),
+      );
+
+    await expect(
+      service.reply({ message: 'Question' }, 'AGENT'),
+    ).resolves.toEqual({ answer: 'Réponse disponible.' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports exhausted OpenAI billing quota without the misleading temporary-quota message', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            type: 'insufficient_quota',
+            code: 'insufficient_quota',
+          },
+        }),
+        { status: 429 },
+      ),
+    );
+
+    await expect(
+      service.reply({ message: 'Question' }, 'AGENT'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('facturation'),
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

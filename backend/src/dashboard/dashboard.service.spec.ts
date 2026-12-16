@@ -54,7 +54,12 @@ describe('DashboardService', () => {
       },
     });
     expect(prisma.notification.count).toHaveBeenCalledWith({
-      where: { userId: 'user-id', readAt: null },
+      where: {
+        userId: 'user-id',
+        readAt: null,
+        archivedAt: null,
+        deletedAt: null,
+      },
     });
   });
 });

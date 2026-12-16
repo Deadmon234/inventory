@@ -175,6 +175,21 @@ CREATE TABLE audit_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deduplication_key VARCHAR(255) NOT NULL UNIQUE,
+    title VARCHAR(150) NOT NULL,
+    message TEXT NOT NULL,
+    entity_type VARCHAR(30) NOT NULL,
+    entity_id UUID NOT NULL,
+    read_at TIMESTAMPTZ,
+    archived_at TIMESTAMPTZ,
+    is_favorite BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX idx_equipments_category ON equipments(category_id);
 CREATE INDEX idx_equipments_location ON equipments(location_id);
 CREATE INDEX idx_equipments_operating_status ON equipments(operating_status);
@@ -187,3 +202,8 @@ CREATE INDEX idx_maintenance_incident ON maintenance_records(incident_id);
 CREATE INDEX idx_maintenance_status_planned_at ON maintenance_records(status, planned_at);
 CREATE INDEX idx_maintenance_technician_status ON maintenance_records(technician_id, status);
 CREATE INDEX idx_audit_logs_entity ON audit_logs(entity, entity_id);
+CREATE INDEX idx_notifications_user_read_created ON notifications(user_id, read_at, created_at);
+CREATE INDEX idx_notifications_user_deleted_archived_created
+    ON notifications(user_id, deleted_at, archived_at, created_at);
+CREATE INDEX idx_notifications_user_deleted_favorite_created
+    ON notifications(user_id, deleted_at, is_favorite, created_at);

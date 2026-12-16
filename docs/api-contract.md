@@ -83,6 +83,8 @@ Les valeurs sont `ADMIN`, `RESPONSABLE`, `SUPERVISEUR`, `AGENT` et `TECHNICIEN`.
 | Attribution d'un technicien à un incident | `ADMIN` |
 | Interventions de maintenance | `ADMIN`, `TECHNICIEN` |
 | Gestion des références et des utilisateurs | `ADMIN` |
+| Notifications | Tous les rôles authentifiés |
+| Assistant IA | Tous les rôles authentifiés |
 | Corbeille : consulter, restaurer ou mettre en corbeille | Selon les droits du type métier |
 | Suppression définitive depuis la corbeille | `ADMIN` |
 | Paramètres de la plateforme | `ADMIN` |
@@ -245,9 +247,12 @@ Toutes les routes exigent un JWT Bearer. Les listes et lectures ordinaires exclu
 
 ### Notifications — implémenté
 
-- `GET /api/notifications` — JWT requis; retourne les 30 notifications les plus récentes de l'utilisateur courant, son nombre de notifications non lues et déclenche les rappels de maintenance échue applicables. Le tableau de bord déclenche aussi ces rappels afin d'actualiser son compteur.
-- `PATCH /api/notifications/{id}/read` — JWT requis; marque uniquement une notification appartenant à l'utilisateur courant comme lue.
-- `PATCH /api/notifications/read-all` — JWT requis; marque toutes les notifications non lues de l'utilisateur courant comme lues.
+- Toutes les routes exigent un JWT Bearer et sont disponibles pour tous les rôles authentifiés. Les consultations et changements sont limités aux notifications du compte courant.
+- `GET /api/notifications?view=active|archived|favorites&cursor={uuid}` — retourne jusqu'à 30 éléments de la vue choisie (`active` par défaut), `unreadCount` des notifications actives non lues et `nextCursor` pour charger la page suivante. Les éléments supprimés ne sont jamais listés. La première requête déclenche aussi les rappels de maintenance échue applicables; le tableau de bord peut également les déclencher.
+- `PATCH /api/notifications/{id}/read` — marque comme lue une notification non supprimée appartenant au compte courant.
+- `PATCH /api/notifications/read-all` — marque comme lues les notifications actives non lues du compte courant.
+- `PATCH /api/notifications/bulk` — corps `{ "action": "archive|restore|delete|favorite|unfavorite", "ids": ["uuid"] }`; applique l'action aux notifications non supprimées du compte courant, jusqu'à 100 identifiants. `delete` est une suppression logique qui empêche la réapparition des rappels dédupliqués.
+- La page Notifications permet la sélection groupée, l'archivage/restauration, l'ajout/retrait des favoris et la suppression. Les vues Toutes, Favoris et Archives et le chargement des pages suivantes sont persistés par compte.
 - Chaque nouvelle notification et rappel applicable génère un e-mail dans la file transactionnelle. SMTP doit être configuré pour assurer la livraison; sans configuration, les messages restent en attente.
 - Un compte créé par ADMIN reçoit également une notification de bienvenue dans l’application à sa création, visible dès sa connexion; le courriel d’invitation lui permet de choisir son mot de passe.
 
@@ -259,8 +264,8 @@ Toutes les routes exigent un JWT Bearer. Les listes et lectures ordinaires exclu
 ### Assistant IA — implémenté
 
 - `POST /api/assistant/chat` — tous les rôles authentifiés. Requête : `{ "message": "Comment déclarer une panne ?", "history": [{ "role": "user", "content": "..." }] }`; `history` est facultatif et limité à 10 messages `user`/`assistant`. La question et chaque message d’historique sont limités à 2 000 caractères. Réponse : `{ "answer": "..." }`.
-- L’assistant répond à partir du guide statique des fonctionnalités et rôles PEEX Inventory. Il ne consulte aucune donnée métier et n’exécute pas d’action; la garde JWT vérifie uniquement le compte connecté. Les échanges ne sont pas enregistrés par PEEX; la requête OpenAI désactive le stockage de réponse avec `store: false`. Les questions et l’historique sont transmis à OpenAI pour générer la réponse; ne pas y inclure de données confidentielles.
-- `OPENAI_API_KEY` est requis dans l’environnement backend; `OPENAI_MODEL` est facultatif et vaut `gpt-4.1-mini` par défaut. Clé absente ou configuration refusée : `503`; erreur du fournisseur : `502`; délai dépassé : `504`.
+- Le widget est affiché dans l’espace de chaque compte connecté. L’assistant reçoit du serveur le rôle vérifié du compte pour adapter ses conseils; il répond à partir du guide statique, sans consulter de donnée métier ni exécuter d’action. Les échanges ne sont pas enregistrés par PEEX; la requête OpenAI désactive le stockage de réponse avec `store: false`. Les questions et l’historique sont transmis à OpenAI pour générer la réponse; ne pas y inclure de données confidentielles.
+- `OPENAI_API_KEY` est requis dans l’environnement backend; `OPENAI_MODEL` est facultatif et vaut `gpt-4.1-mini` par défaut. Les limites de requêtes OpenAI sont réessayées deux fois; si elles persistent, la route renvoie `503`. Un quota de facturation épuisé est distingué et renvoie un message demandant à un administrateur de vérifier le compte OpenAI. Clé absente ou configuration refusée : `503`; erreur du fournisseur : `502`; délai dépassé : `504`.
 - La page frontend `/reports` exporte les indicateurs et répartitions courants en CSV ou PDF; le PDF est généré côté client et ne nécessite pas de route API dédiée.
 
 ### Affectations — implémenté
@@ -304,7 +309,7 @@ Toutes les routes exigent un JWT Bearer et sont réservées à `ADMIN` et `TECHN
 - Une intervention terminée ou annulée ne peut plus être modifiée. `/id/technician` est réservé à `ADMIN`; le technicien cible doit être actif et une intervention clôturée ne peut pas être réattribuée.
 - Le démarrage d’une intervention passe l’équipement en `MAINTENANCE`; à la clôture, le résultat `REPAIRED` le rend `FUNCTIONAL`, sinon `DEFECTIVE`. L’annulation d’une intervention en cours restaure son état opérationnel antérieur. Les incidents ouverts peuvent laisser l’équipement `DEFECTIVE` (ou `OUT_OF_SERVICE` s’il l’était déjà). Une intervention en cours garde priorité et impose `MAINTENANCE`.
 
-Les rapports API et les notifications sont décrits dans les sections ci-dessus. La migration `20261130123000_automation_notifications_reports` ajoute la table des notifications et l’état opérationnel précédent nécessaire à l’annulation d’une maintenance en cours.
+Les rapports API et les notifications sont décrits dans les sections ci-dessus. La migration `20261130123000_automation_notifications_reports` ajoute la table des notifications et l’état opérationnel précédent nécessaire à l’annulation d’une maintenance en cours. `20261216100000_notification_management` ajoute les états d’archivage, de favoris et de suppression logique.
 
 La migration `20261201140000_password_reset_email_outbox` ajoute les tables `password_reset_tokens` et `email_outbox`. Elle est requise pour les deux routes de récupération et le traitement persistant des e-mails.
 

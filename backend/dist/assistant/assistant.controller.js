@@ -11,6 +11,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { AssistantChatDto } from './assistant.dto.js';
 import { AssistantService } from './assistant.service.js';
@@ -19,15 +20,16 @@ let AssistantController = class AssistantController {
     constructor(assistantService) {
         this.assistantService = assistantService;
     }
-    chat(input) {
-        return this.assistantService.reply(input);
+    chat(input, user) {
+        return this.assistantService.reply(input, user.role);
     }
 };
 __decorate([
     Post('chat'),
     __param(0, Body()),
+    __param(1, CurrentUser()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [AssistantChatDto]),
+    __metadata("design:paramtypes", [AssistantChatDto, Object]),
     __metadata("design:returntype", void 0)
 ], AssistantController.prototype, "chat", null);
 AssistantController = __decorate([

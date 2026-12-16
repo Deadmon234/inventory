@@ -71,7 +71,12 @@ export class DashboardService {
         },
       }),
       this.prisma.notification.count({
-        where: { userId, readAt: null },
+        where: {
+          userId,
+          readAt: null,
+          archivedAt: null,
+          deletedAt: null,
+        },
       }),
       this.prisma.equipment.findMany({
         where: { administrativeStatus: 'ACTIVE', deletedAt: null },

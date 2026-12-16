@@ -10,17 +10,21 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-import { Controller, Get, Param, ParseUUIDPipe, Patch, UseGuards, } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards, } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { NotificationBulkActionDto, NotificationListQueryDto, } from './notifications.dto.js';
 import { NotificationsService } from './notifications.service.js';
 let NotificationsController = class NotificationsController {
     notificationsService;
     constructor(notificationsService) {
         this.notificationsService = notificationsService;
     }
-    list(user) {
-        return this.notificationsService.listForUser(user.id);
+    list(user, query) {
+        return this.notificationsService.listForUser(user.id, query.view, query.cursor);
+    }
+    bulkAction(input, user) {
+        return this.notificationsService.applyBulkAction(user.id, input.action, input.ids);
     }
     markAllRead(user) {
         return this.notificationsService.markAllRead(user.id);
@@ -32,10 +36,19 @@ let NotificationsController = class NotificationsController {
 __decorate([
     Get(),
     __param(0, CurrentUser()),
+    __param(1, Query()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [Object, NotificationListQueryDto]),
     __metadata("design:returntype", void 0)
 ], NotificationsController.prototype, "list", null);
+__decorate([
+    Patch('bulk'),
+    __param(0, Body()),
+    __param(1, CurrentUser()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [NotificationBulkActionDto, Object]),
+    __metadata("design:returntype", void 0)
+], NotificationsController.prototype, "bulkAction", null);
 __decorate([
     Patch('read-all'),
     __param(0, CurrentUser()),

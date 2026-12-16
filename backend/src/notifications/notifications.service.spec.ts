@@ -11,7 +11,13 @@ describe('NotificationsService', () => {
     maintenanceRecord: { findMany: vi.fn() },
     user: { findMany: vi.fn() },
     employee: { findMany: vi.fn() },
-    notification: { createManyAndReturn: vi.fn() },
+    notification: {
+      createManyAndReturn: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+      updateMany: vi.fn(),
+      findFirst: vi.fn(),
+    },
     $transaction: vi.fn(),
   };
   const transaction = {
@@ -217,6 +223,84 @@ describe('NotificationsService', () => {
 
     expect(prisma.notification.createManyAndReturn).not.toHaveBeenCalled();
     expect(emailOutbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('lists only the selected account view and counts active unread notifications', async () => {
+    prisma.appSetting.findUniqueOrThrow.mockResolvedValue({
+      notificationsEnabled: false,
+      maintenanceAlerts: false,
+    });
+    prisma.notification.findMany.mockResolvedValue([]);
+    prisma.notification.count.mockResolvedValue(2);
+
+    await expect(service.listForUser('user-id', 'favorites')).resolves.toEqual({
+      items: [],
+      unreadCount: 2,
+      nextCursor: null,
+    });
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: 'user-id',
+          deletedAt: null,
+          archivedAt: null,
+          isFavorite: true,
+        },
+      }),
+    );
+    expect(prisma.notification.count).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-id',
+        archivedAt: null,
+        deletedAt: null,
+        readAt: null,
+      },
+    });
+  });
+
+  it('paginates notifications without dropping the next cursor', async () => {
+    prisma.appSetting.findUniqueOrThrow.mockResolvedValue({
+      notificationsEnabled: false,
+      maintenanceAlerts: false,
+    });
+    prisma.notification.findMany.mockResolvedValue(
+      Array.from({ length: 31 }, (_, index) => ({
+        id: `notification-${index}`,
+      })),
+    );
+    prisma.notification.count.mockResolvedValue(0);
+
+    const result = await service.listForUser('user-id');
+
+    expect(result.items).toHaveLength(30);
+    expect(result.nextCursor).toBe('notification-29');
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 31 }),
+    );
+  });
+
+  it('scopes bulk notification actions to the requesting user and hides deletions', async () => {
+    prisma.notification.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      service.applyBulkAction('user-id', 'delete', ['notification-id']),
+    ).resolves.toEqual({ updatedCount: 1 });
+    expect(prisma.notification.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: 'user-id',
+          id: { in: ['notification-id'] },
+          deletedAt: null,
+        },
+        data: { deletedAt: expect.any(Date) },
+      }),
+    );
+  });
+
+  it('rejects unsupported notification views', async () => {
+    await expect(
+      service.listForUser('user-id', 'unknown'),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it('formats overdue maintenance reminders with the equipment name and code', async () => {

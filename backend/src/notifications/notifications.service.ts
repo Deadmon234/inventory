@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { EmailOutboxService } from '../email/email-outbox.service.js';
@@ -14,6 +18,13 @@ type NotificationContent = {
   entityId: string;
   personalizeRecipient?: boolean;
 };
+
+type NotificationAction =
+  | 'archive'
+  | 'restore'
+  | 'delete'
+  | 'favorite'
+  | 'unfavorite';
 
 @Injectable()
 export class NotificationsService {
@@ -80,28 +91,86 @@ export class NotificationsService {
   }
 
   // Charge les notifications du compte et actualise les rappels échus.
-  async listForUser(userId: string) {
+  async listForUser(userId: string, view = 'active', cursor?: string) {
+    if (!['active', 'archived', 'favorites'].includes(view)) {
+      throw new BadRequestException('Filtre de notifications invalide.');
+    }
     await this.ensureOverdueReminders();
+    const where: Prisma.NotificationWhereInput = {
+      userId,
+      deletedAt: null,
+      archivedAt: view === 'archived' ? { not: null } : null,
+      ...(view === 'favorites' ? { isFavorite: true } : {}),
+    };
     const [items, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId },
+        where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        take: 30,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        take: 31,
       }),
-      this.prisma.notification.count({ where: { userId, readAt: null } }),
+      this.prisma.notification.count({
+        where: { userId, archivedAt: null, deletedAt: null, readAt: null },
+      }),
     ]);
-    return { items, unreadCount };
+    const hasMore = items.length > 30;
+    const page = items.slice(0, 30);
+    return {
+      items: page,
+      unreadCount,
+      nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+    };
+  }
+
+  // Applique les actions uniquement aux éléments visibles du compte courant.
+  async applyBulkAction(
+    userId: string,
+    action: NotificationAction,
+    ids: string[],
+  ) {
+    const where: Prisma.NotificationWhereInput = {
+      userId,
+      id: { in: ids },
+      deletedAt: null,
+    };
+    const now = new Date();
+    let data: Prisma.NotificationUpdateManyMutationInput;
+
+    switch (action) {
+      case 'archive':
+        where.archivedAt = null;
+        data = { archivedAt: now };
+        break;
+      case 'restore':
+        where.archivedAt = { not: null };
+        data = { archivedAt: null };
+        break;
+      case 'delete':
+        data = { deletedAt: now };
+        break;
+      case 'favorite':
+        where.isFavorite = false;
+        data = { isFavorite: true };
+        break;
+      case 'unfavorite':
+        where.isFavorite = true;
+        data = { isFavorite: false };
+        break;
+    }
+
+    const result = await this.prisma.notification.updateMany({ where, data });
+    return { updatedCount: result.count };
   }
 
   // Marque comme lue une notification appartenant à son destinataire.
   async markRead(id: string, userId: string) {
     const result = await this.prisma.notification.updateMany({
-      where: { id, userId, readAt: null },
+      where: { id, userId, readAt: null, deletedAt: null },
       data: { readAt: new Date() },
     });
     if (result.count === 0) {
       const notification = await this.prisma.notification.findFirst({
-        where: { id, userId },
+        where: { id, userId, deletedAt: null },
       });
       if (!notification) throw new NotFoundException('Notification introuvable.');
       return notification;
@@ -115,7 +184,7 @@ export class NotificationsService {
   async markAllRead(userId: string) {
     const updatedAt = new Date();
     const result = await this.prisma.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { userId, readAt: null, archivedAt: null, deletedAt: null },
       data: { readAt: updatedAt },
     });
     return { updatedCount: result.count };

@@ -11,6 +11,7 @@ import { BadRequestException, BadGatewayException, GatewayTimeoutException, Inje
 import { ConfigService } from '@nestjs/config';
 const DEFAULT_MODEL = 'gpt-4.1-mini';
 const MAX_HISTORY_MESSAGES = 10;
+const MAX_RATE_LIMIT_RETRIES = 2;
 const instructions = `Tu es l’assistant d’utilisation de PEEX Inventory. Réponds en français, de façon claire, pratique et concise.
 
 Tu aides uniquement à comprendre les fonctionnalités documentées ci-dessous. N’invente jamais de données, de règles ou de résultats et signale clairement toute incertitude. Tu ne peux ni consulter les enregistrements de la plateforme, ni vérifier l’état d’un équipement ou d’une demande, ni exécuter une action. Pour ces demandes, explique à l’utilisateur dans quel module vérifier ou agir. Ne demande pas de mot de passe, de jeton ou d’autre donnée confidentielle.
@@ -26,6 +27,54 @@ Guide vérifié de la plateforme :
 - La page Besoin d’aide présente aussi des réponses aux questions fréquentes.`;
 function isRecord(value) {
     return typeof value === 'object' && value !== null;
+}
+async function getOpenAIErrorDetails(response) {
+    try {
+        const payload = await response.clone().json();
+        if (!isRecord(payload) || !isRecord(payload.error))
+            return null;
+        return {
+            code: typeof payload.error.code === 'string'
+                ? payload.error.code
+                : undefined,
+            type: typeof payload.error.type === 'string'
+                ? payload.error.type
+                : undefined,
+        };
+    }
+    catch {
+        return null;
+    }
+}
+function getRateLimitDelay(response, retryCount) {
+    const retryAfter = response.headers.get('retry-after');
+    if (retryAfter) {
+        const seconds = Number(retryAfter);
+        if (Number.isFinite(seconds)) {
+            return Math.min(2000, Math.max(0, seconds * 1000));
+        }
+        const retryAt = Date.parse(retryAfter);
+        if (Number.isFinite(retryAt)) {
+            return Math.min(2000, Math.max(0, retryAt - Date.now()));
+        }
+    }
+    return Math.min(2000, 250 * 2 ** retryCount);
+}
+function getRoleLabel(role) {
+    switch (role) {
+        case 'ADMIN':
+            return 'administrateur';
+        case 'RESPONSABLE':
+            return 'responsable';
+        case 'SUPERVISEUR':
+            return 'superviseur';
+        case 'AGENT':
+            return 'agent';
+        case 'TECHNICIEN':
+            return 'technicien';
+        default:
+            return 'utilisateur';
+    }
 }
 function extractResponseText(payload) {
     if (!isRecord(payload))
@@ -49,7 +98,7 @@ let AssistantService = class AssistantService {
     constructor(config) {
         this.config = config;
     }
-    async reply(input) {
+    async reply(input, role) {
         const apiKey = this.config.get('OPENAI_API_KEY')?.trim();
         if (!apiKey) {
             throw new ServiceUnavailableException('L’assistant IA n’est pas configuré. Contactez un administrateur.');
@@ -70,35 +119,52 @@ let AssistantService = class AssistantService {
         ];
         const model = this.config.get('OPENAI_MODEL')?.trim() || DEFAULT_MODEL;
         let response;
-        try {
-            response = await fetch('https://api.openai.com/v1/responses', {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                },
-                body: JSON.stringify({
-                    model,
-                    instructions,
-                    input: conversation,
-                    max_output_tokens: 700,
-                    store: false,
-                }),
-                signal: AbortSignal.timeout(30_000),
-            });
-        }
-        catch (error) {
-            if (error instanceof Error && error.name === 'TimeoutError') {
-                throw new GatewayTimeoutException('OpenAI met trop de temps à répondre. Réessayez dans un instant.');
+        let retryCount = 0;
+        while (true) {
+            try {
+                response = await fetch('https://api.openai.com/v1/responses', {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${apiKey}`,
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                        model,
+                        instructions: `${instructions}\n\nLe compte connecté a le rôle ${getRoleLabel(role)}. Adapte tes conseils à ses droits sans prétendre qu’il peut effectuer une action réservée à un autre rôle.`,
+                        input: conversation,
+                        max_output_tokens: 700,
+                        store: false,
+                    }),
+                    signal: AbortSignal.timeout(30_000),
+                });
             }
-            throw new BadGatewayException('Le service OpenAI est inaccessible. Réessayez dans un instant.');
+            catch (error) {
+                if (error instanceof Error && error.name === 'TimeoutError') {
+                    throw new GatewayTimeoutException('OpenAI met trop de temps à répondre. Réessayez dans un instant.');
+                }
+                throw new BadGatewayException('Le service OpenAI est inaccessible. Réessayez dans un instant.');
+            }
+            if (response.status !== 429)
+                break;
+            const errorDetails = await getOpenAIErrorDetails(response);
+            if (errorDetails?.code === 'insufficient_quota' ||
+                errorDetails?.type === 'insufficient_quota') {
+                throw new ServiceUnavailableException('L’assistant IA est suspendu. Un administrateur doit vérifier la facturation et les limites du compte OpenAI.');
+            }
+            const isRateLimit = errorDetails?.code === 'rate_limit_exceeded' ||
+                errorDetails?.type === 'rate_limit_error';
+            if (!isRateLimit) {
+                throw new ServiceUnavailableException('OpenAI a refusé la requête (HTTP 429). Vérifiez les limites et la facturation du compte.');
+            }
+            if (retryCount >= MAX_RATE_LIMIT_RETRIES) {
+                throw new ServiceUnavailableException('OpenAI limite temporairement les requêtes. Réessayez dans quelques instants.');
+            }
+            await new Promise((resolve) => setTimeout(resolve, getRateLimitDelay(response, retryCount)));
+            retryCount += 1;
         }
         if (response.status === 401 || response.status === 403) {
             throw new ServiceUnavailableException('La configuration OpenAI est refusée. Vérifiez la clé API et le modèle configuré.');
-        }
-        if (response.status === 429) {
-            throw new ServiceUnavailableException('Le quota OpenAI est temporairement indisponible.');
         }
         if (!response.ok) {
             throw new BadGatewayException(`OpenAI n’a pas pu répondre (HTTP ${response.status}).`);
